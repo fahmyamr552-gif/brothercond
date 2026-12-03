@@ -470,7 +470,7 @@ td{padding:10px 12px;border-color:#edf1ee;overflow-wrap:anywhere}
 <div class="mn">
 <div class="tb">
   <button class="hamburger" onclick="toggleSidebar()" style="display:none;background:none;border:none;font-size:22px;cursor:pointer;padding:4px 10px;color:#333">&#9776;</button>
-  <div class="tt" id="ptitle">Dashboard</div><span style="font-size:10px;color:#bbb;margin-inline-start:8px">v2026-12-21</span>
+  <div class="tt" id="ptitle">Dashboard</div><span style="font-size:10px;color:#bbb;margin-inline-start:8px">v2026-12-22</span>
   <div style="display:flex;align-items:center;gap:8px"><div class="lang-btns"><button class="lbtn on" onclick="setLang('en',this)">EN</button><button class="lbtn" onclick="setLang('ar',this)">عربي</button></div><div id="tact" style="display:flex;gap:7px"></div></div>
 </div>
 <div class="ct">
@@ -2007,6 +2007,7 @@ async function openTask(id){
     CT.spUsed=spUsedData||[];
     go('td',null);
     try{rhMount('td-hist','task',CT.id,'سجل تغييرات المهمة '+(CT.task_num||''));}catch(e){}
+    try{tdApplyCancelLock();}catch(e){}
     try{csTaskBanner(CT);}catch(e){}
     try{subTaskBanner(CT);}catch(e){}
     try{qtLoad();}catch(e){}
@@ -2036,14 +2037,17 @@ async function openTask(id){
     }
     if(ss){
       ss.innerHTML='';
-      if(!isLocked){
+      if(CT.status==='cancel'){cxRenderCancelled(ss);}
+      else if(!isLocked){
         [{k:'pending',l:t('pending'),c:'p'},{k:'progress',l:t('inprogress'),c:'bl'},{k:'field_done',l:t('fielddone'),c:'gn'},{k:'done',l:t('donewithreport'),c:'gn'},{k:'cancel',l:t('cancelled'),c:'rd'}].forEach(s=>{
           const b=document.createElement('button');
           b.className='ss'+(CT.status===s.k?' '+s.c:'');
           b.textContent=s.l;
           b.onclick=async()=>{
+            if(s.k==='cancel'){openCancelTask();return;}
             if(!(await subOpenWarn(CT.id,s.k)))return;
-            await db.from('tasks').update({status:s.k}).eq('id',CT.id);
+            var _su=await db.from('tasks').update({status:s.k}).eq('id',CT.id);
+            if(_su&&_su.error){toast(_su.error.message,true);return;}
             syncContractVisitFromTask(CT.id,s.k);
             CT.status=s.k;
             ss.querySelectorAll('.ss').forEach(x=>x.className='ss');
@@ -2255,11 +2259,14 @@ async function openEditProds(){
   var tbody=document.createElement('tbody');
   tbody.id='ep-tbody';
   window._epLoadedIds=(CT.prods||[]).map(function(p){return p.id;}).filter(Boolean);
+  // lines that were already saved without a stock link (e.g. «تركيب») may stay as they are; only new rows must be picked from stock
+  window._epOrigUnlinked=(CT.prods||[]).filter(function(p){return !p.inventory_id&&!p.bundle_id;}).map(function(p){return (p.name||'').trim();});
   window._epTaskId=CT.id;
   CT.prods.forEach(function(p,i){
     var tr=document.createElement('tr');
     tr.id='epr-'+i;
     tr.dataset.invId=p.inventory_id||'';
+    tr.dataset.bundleId=p.bundle_id||'';
     tr.style.borderBottom='1px solid #f0f0e8';
     var tot=Math.round(p.qty*p.price);
     var bt=useTax?Math.round(p.qty*p.price/1.14):0;
@@ -2403,7 +2410,7 @@ async function saveEditProds(){
     var qRaw=qtyEl?String(qtyEl.value).trim():'';
     var qty=Number(qRaw);
     var invIdQ=tr.dataset.invId||null;
-    var stockLine=!!invIdQ&&(CT.type==='sales'||CT.type==='sale_install');
+    var stockLine=(!!invIdQ||!!tr.dataset.bundleId)&&(CT.type==='sales'||CT.type==='sale_install');
     if(qRaw===''||!isFinite(qty)||qty<=0||qty>1000000){
       if(qtyEl)qtyEl.style.borderColor='#E24B4A';
       if(!bad)bad=(LANG==='ar'
@@ -2434,7 +2441,7 @@ async function saveEditProds(){
       return;
     }
     var invId=tr.dataset.invId||null;
-    rows.push({task_id:CT.id,name:name,qty:qty,price:price,inventory_id:invId||null});
+    rows.push({task_id:CT.id,name:name,qty:qty,price:price,inventory_id:invId||null,bundle_id:tr.dataset.bundleId||null});
   });
   if(bad){epErr(bad);toast(bad,true);return;}
   if(!rows.length){toast('Add at least one product',true);epErr(LANG==='ar'?'أضف منتجاً واحداً على الأقل.':'Add at least one product.');return;}
@@ -2442,7 +2449,7 @@ async function saveEditProds(){
   if(CT.type==='sales'||CT.type==='sale_install'){
     if(INV&&INV.length){
       rows.forEach(function(r){
-        if(r.inventory_id||!r.name)return;
+        if(r.inventory_id||r.bundle_id||!r.name)return;
         var target=r.name.trim().replace(/\s+/g,' ').toLowerCase();
         var m=INV.find(function(p){
           var nm=(p.brand+' '+p.model+' '+p.hp+' '+(p.unit_type||'')+' '+(p.cooling||'')+' '+(p.ac_type||'')).trim().replace(/\s+/g,' ').toLowerCase();
@@ -2451,7 +2458,8 @@ async function saveEditProds(){
         if(m)r.inventory_id=m.id;
       });
     }
-    var _unlinkedE=rows.filter(function(r){return !r.inventory_id;});
+    var _origU=window._epOrigUnlinked||[];
+    var _unlinkedE=rows.filter(function(r){return !r.inventory_id&&!r.bundle_id&&_origU.indexOf((r.name||'').trim())<0;});
     if(_unlinkedE.length){
       var _namesE=_unlinkedE.map(function(r){return r.name;}).join('، ');
       toast(LANG==='ar'
@@ -2470,7 +2478,7 @@ async function saveEditProds(){
   try{
     res=await db.rpc('task_products_replace',{
       p_task_id:taskId,
-      p_lines:rows.map(function(r){return {name:r.name,qty:r.qty,price:r.price,inventory_id:r.inventory_id};}),
+      p_lines:rows.map(function(r){return {name:r.name,qty:r.qty,price:r.price,inventory_id:r.inventory_id,bundle_id:r.bundle_id||null};}),
       p_expected_ids:window._epLoadedIds||[]
     });
   }catch(ex){netErr=ex;}
@@ -2586,7 +2594,7 @@ function renderPays(){
       var color=methColor[p.method]||'#333';
       var dateStr=p.created_at?new Date(p.created_at).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):'';
       var timeStr=p.created_at?new Date(p.created_at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'';
-      var isOwner=can('delete')||can('delete_payment');
+      var isOwner=(can('delete')||can('delete_payment'))&&CT.status!=='cancel';
       var isApproved=p.approved!==false; // default true if column doesn't exist yet
       var canConfirm=!isApproved&&isOwner;
       var d=document.createElement('div');
@@ -2597,7 +2605,7 @@ function renderPays(){
       d.style.opacity=isApproved?'1':'0.75';
       d.innerHTML='<div style="width:40px;height:40px;border-radius:10px;background:#fff;border:1px solid #e8e8e0;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0">'+icon+'</div>'
         +'<div style="flex:1;min-width:0">'
-          +'<div style="font-weight:700;font-size:14px;color:#111">'+f(p.amount)+pendingBadge+'</div>'
+          +(p.amount<0?'<div style="font-weight:700;font-size:14px;color:#A32D2D">↩ استرداد '+f(-p.amount)+'</div>':'<div style="font-weight:700;font-size:14px;color:#111">'+f(p.amount)+pendingBadge+'</div>')
           +'<div style="font-size:12px;color:'+color+';font-weight:600;margin-top:1px">'+p.method+'</div>'
           +(p.note?'<div style="font-size:11px;color:#888;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+p.note+'</div>':'')
         +'</div>'
@@ -2925,8 +2933,8 @@ async function deleteTask(){
   var _kids=await db.from('tasks').select('task_num').eq('parent_task_id',CT.id).limit(50);
   if(_kids.data&&_kids.data.length){toast('لا يمكن حذف طلب له مهام فرعية ('+_kids.data.map(function(x){return x.task_num;}).join('، ')+') — احذف أو ألغِ المهام الفرعية أولاً',true);return;}
   if(!confirm(t('taskdelconfirm')+' '+CT.task_num))return;
-  // Restore inventory for sales tasks (direct products AND bundles)
-  if(CT.type==='sales'){
+  // Restore inventory for sales tasks (direct products AND bundles) — not for cancelled tasks: stock was decided at cancel time
+  if(CT.type==='sales'&&CT.status!=='cancel'){
     var{data:saleProds}=await db.from('task_products').select('inventory_id,bundle_id,qty').eq('task_id',CT.id);
     for(var i=0;i<(saleProds||[]).length;i++){
       var sp=saleProds[i];
@@ -2946,8 +2954,8 @@ async function deleteTask(){
       }
     }
   }
-  // If بيع مباشر task, restore inventory
-  if(CT.type==='بيع مباشر'){
+  // If بيع مباشر task, restore inventory (not when already cancelled/returned)
+  if(CT.type==='بيع مباشر'&&CT.status!=='cancel'){
     var{data:prods}=await db.from('task_products').select('*').eq('task_id',CT.id);
     // Find linked dispatch to get part_ids
     var{data:linkedDisp}=await db.from('dispatches').select('id').eq('dispatch_type','بيع مباشر').eq('date',CT.date).eq('created_by',CT.created_by).limit(1);
@@ -3909,6 +3917,24 @@ async function refundDirectSale(dispId){
     if(disp.return_num){toast('تم استرجاعه بالفعل — '+disp.return_num,true);return;}
     if(disp.dispatch_type!=='بيع مباشر'){toast('الاسترجاع متاح للبيع المباشر فقط',true);return;}
     if(!confirm('تأكيد استرجاع هذا البيع؟ سيتم إرجاع القطع للمخزون وإلغاء البيع (مع الاحتفاظ بالسجل كمرتجع).'))return;
+    // 0) linked sale task: refunds are recorded by finance first; then the task is cancelled (with reason) in one safe step
+    var linkedTasks=null;
+    if(disp.linked_task_id){var r0=await db.from('tasks').select('id,task_num,customer_name,status').eq('id',disp.linked_task_id).limit(1);linkedTasks=r0.data;}
+    var refundAmount=0,custName='',taskNum='';
+    if(linkedTasks&&linkedTasks.length){
+      var tk=linkedTasks[0];custName=tk.customer_name||'';taskNum=tk.task_num||'';
+      var{data:pays}=await db.from('payments').select('amount').eq('task_id',tk.id);
+      var _net=0;(pays||[]).forEach(function(p){var a=parseFloat(p.amount)||0;_net+=a;if(a<0)refundAmount+=-a;});
+      if(Math.abs(_net)>0.001){toast('على الطلب '+taskNum+' مدفوعات صافيها '+f(_net)+' — يجب على المالية تسجيل استرداد المبلغ من صفحة الطلب أولاً، ثم أعد الاسترجاع.',true);return;}
+      if(tk.status!=='cancel'){
+        var _reason=prompt('سبب الاسترجاع (مطلوب):','');
+        if(_reason===null)return;
+        _reason=(_reason||'').trim();
+        if(_reason.length<3){toast('اكتب سبب الاسترجاع',true);return;}
+        var _cr=await db.rpc('task_cancel',{p_task_id:tk.id,p_reason:'مرتجع بيع مباشر: '+_reason,p_return_stock:null,p_source:'direct_sale_return'});
+        if(_cr.error){toast('لم يتم الاسترجاع: '+_cr.error.message,true);return;}
+      }
+    }
     var{data:items}=await db.from('dispatch_items').select('*').eq('dispatch_id',dispId);
     items=items||[];
     // 1) return each part to stock
@@ -3917,18 +3943,7 @@ async function refundDirectSale(dispId){
       var{data:sp}=await db.from('spare_parts').select('qty').eq('id',it.part_id).single();
       if(sp)await db.from('spare_parts').update({qty:(sp.qty||0)+(it.qty_out||0)}).eq('id',it.part_id);
     }
-    // 2) find linked sale task by the RELIABLE stored link (never guess by date+creator)
-    var linkedTasks=null;
-    if(disp.linked_task_id){var r0=await db.from('tasks').select('id,task_num,customer_name').eq('id',disp.linked_task_id).limit(1);linkedTasks=r0.data;}
-    var refundAmount=0,custName='',taskNum='';
-    if(linkedTasks&&linkedTasks.length){
-      var tk=linkedTasks[0];custName=tk.customer_name||'';taskNum=tk.task_num||'';
-      // Refund = what the customer ACTUALLY PAID (sum of payments), not the price list.
-      var{data:pays}=await db.from('payments').select('amount').eq('task_id',tk.id);
-      (pays||[]).forEach(function(p){refundAmount+=(parseFloat(p.amount)||0);});
-      await db.from('tasks').update({status:'cancel',pay_status:'unpaid'}).eq('id',tk.id);
-      try{await db.from('payments').delete().eq('task_id',tk.id);}catch(e){}
-    }
+    // 2) the linked task was already cancelled above; refundAmount = refunds recorded by finance (payments are never deleted)
     // 3) generate a return serial number
     var retNum=await bcNextNum('dispatches','return_num','RET-',5);
     // 4) Create a SEPARATE return dispatch record (original sale dispatch stays untouched).
@@ -11029,6 +11044,197 @@ async function openAttendance(){
   window._attTab='sheet';
   renderAttShell();
 }
+/* ── TASK CANCELLATION: reason, refund first, stock choice, lock, owner reopen (DB: task_cancel / task_refund / task_reopen) ── */
+function cxCanRefund(){return !!(CU&&['owner','finance','finance_manager'].indexOf(CU.role)>=0);}
+function cxNet(task){return ((task&&task.pays)||[]).reduce(function(a,p){return a+(Number(p.amount)||0);},0);}
+function cxStockLines(task){
+  if(!task||!(task.type==='sales'||task.type==='sale_install'))return [];
+  var invName=function(id){var p=(INV||[]).find(function(x){return x.id===id;});return p?(p.brand+' '+p.model+' '+(p.hp||'')+' '+(p.cooling||'')).replace(/\s+/g,' ').trim():'صنف من المخزون';};
+  var map={};
+  (task.prods||[]).forEach(function(l){
+    if(l.bundle_id){
+      var b=(BUNDLES||[]).find(function(x){return x.id===l.bundle_id;});
+      ((b&&b.parts)||[]).forEach(function(pt){if(!pt.inventory_id)return;map[pt.inventory_id]=(map[pt.inventory_id]||0)+(Number(pt.qty)||1)*(Number(l.qty)||0);});
+    }else if(l.inventory_id){map[l.inventory_id]=(map[l.inventory_id]||0)+(Number(l.qty)||0);}
+  });
+  return Object.keys(map).filter(function(k){return Math.round(map[k])!==0;}).map(function(k){return {name:invName(k),qty:Math.round(map[k])};});
+}
+function cxModal(title){
+  document.querySelectorAll('.cx-modal').forEach(function(e){e.remove();});
+  var ov=document.createElement('div');ov.className='cx-modal';
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9600;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
+  ov.onclick=function(e){if(e.target===ov)ov.remove();};
+  var box=document.createElement('div');box.dir='rtl';
+  box.style.cssText='background:#fff;border-radius:14px;padding:20px;width:520px;max-width:100%;max-height:90vh;overflow-y:auto;box-shadow:0 10px 40px rgba(0,0,0,.2);font-size:13px;line-height:1.7';
+  box.innerHTML='<div style="font-size:16px;font-weight:800;margin-bottom:12px">'+rhEsc(title)+'</div><div class="cx-body"></div>'
+    +'<div class="cx-err" style="display:none;background:#FCEBEB;border:1px solid #E24B4A;color:#A32D2D;border-radius:8px;padding:9px 12px;margin-top:10px;font-weight:600"></div>'
+    +'<div class="cx-foot" style="display:flex;gap:8px;justify-content:flex-start;margin-top:14px"></div>';
+  ov.appendChild(box);document.body.appendChild(ov);
+  var err=function(m){var e=box.querySelector('.cx-err');if(m){e.textContent=m;e.style.display='block';}else{e.style.display='none';}};
+  return {ov:ov,box:box,body:box.querySelector('.cx-body'),foot:box.querySelector('.cx-foot'),err:err};
+}
+function cxBtn(label,bg,fg,border){var b=document.createElement('button');b.textContent=label;b.style.cssText='padding:9px 18px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;border:1px solid '+(border||bg)+';background:'+bg+';color:'+fg;return b;}
+
+async function openCancelTask(){
+  if(!CT)return;
+  if(CT.status==='cancel'){toast('الطلب ملغي بالفعل',true);return;}
+  var task=CT,tid=CT.id;
+  if(task.type==='sales'||task.type==='sale_install'){
+    try{if(!BUNDLES||!BUNDLES.length)await loadBundles();}catch(e){}
+    try{if(!INV||!INV.length){var ir=await db.from('inventory').select('*');INV=ir.data||[];}}catch(e){}
+  }
+  var pr=await db.from('payments').select('amount').eq('task_id',tid);
+  var kr=await db.from('tasks').select('task_num,status').eq('parent_task_id',tid);
+  var net=(pr.data||[]).reduce(function(a,p){return a+(Number(p.amount)||0);},0);
+  var kids=(kr.data||[]).filter(function(k){return ['cancel','done','field_done'].indexOf(k.status)<0;});
+  var stock=cxStockLines(task);
+  var m=cxModal('إلغاء الطلب '+(task.task_num||''));
+  var blocked=false,h='';
+  if(kids.length){blocked=true;h+='<div style="background:#FCEBEB;border-radius:8px;padding:10px 12px;color:#A32D2D;margin-bottom:10px"><b>لا يمكن الإلغاء الآن:</b> يوجد مهام فرعية مفتوحة ('+rhEsc(kids.map(function(k){return k.task_num;}).join('، '))+'). ألغِها أو أنهِها أولاً.</div>';}
+  if(Math.abs(net)>0.001){
+    blocked=true;
+    h+='<div style="background:#FCEBEB;border-radius:8px;padding:10px 12px;color:#A32D2D;margin-bottom:10px"><b>لا يمكن الإلغاء الآن:</b> على الطلب مدفوعات صافيها <b>'+f(net)+'</b>. '
+      +(cxCanRefund()?'سجّل استرداد المبلغ أولاً، ثم ألغِ الطلب.':'يجب على المالية تسجيل استرداد المبلغ أولاً، ثم يمكن الإلغاء.')+'</div>';
+  }
+  if(task.type==='بيع مباشر')h+='<div style="background:#FAEEDA;border-radius:8px;padding:10px 12px;color:#854F0B;margin-bottom:10px">ده بيع مباشر: قطع الغيار بترجع للمخزون من زر «استرجاع ومرتجع» في أمر الصرف.</div>';
+  h+='<label style="font-weight:700">سبب الإلغاء <span style="color:#A32D2D">*</span></label>'
+    +'<textarea class="cx-reason" rows="3" placeholder="مثال: العميل غيّر رأيه / طلب مكرر بالخطأ" style="width:100%;box-sizing:border-box;margin-top:4px;padding:8px;border:1px solid #ccc;border-radius:8px;font-size:13px;font-family:inherit"></textarea>';
+  if(stock.length){
+    h+='<div style="margin-top:12px;background:#f7f6f1;border-radius:8px;padding:10px 12px"><div style="font-weight:700;margin-bottom:4px">المنتجات المخصومة من المخزون على الطلب ده:</div>'
+      +stock.map(function(s){return '<div>• '+s.qty+' × '+rhEsc(s.name)+'</div>';}).join('')
+      +'<div style="font-weight:700;margin-top:8px">ترجع المنتجات دي للمخزون؟ <span style="color:#A32D2D">*</span></div>'
+      +'<label style="display:block;margin-top:4px;cursor:pointer"><input type="radio" name="cx-stock" value="yes"> نعم، رجّعها للمخزون</label>'
+      +'<label style="display:block;cursor:pointer"><input type="radio" name="cx-stock" value="no"> لا، مش هترجع (مثلاً الجهاز اتركب أو اتلف)</label></div>';
+  }
+  h+='<div style="margin-top:10px;font-size:12px;color:#888">بعد الإلغاء الطلب بيتقفل: مفيش تغيير حالة ولا بنود ولا مدفوعات. إعادة الفتح للمالك فقط.</div>';
+  m.body.innerHTML=h;
+  var back=cxBtn('رجوع','#fff','#333','#ccc');back.onclick=function(){m.ov.remove();};
+  if(Math.abs(net)>0.001&&cxCanRefund()){
+    var rb=cxBtn('↩ تسجيل استرداد '+f(net),'#E6F1FB','#185FA5','#185FA5');
+    rb.onclick=function(){m.ov.remove();openRefundModal(net);};
+    m.foot.appendChild(rb);
+  }
+  var ok=cxBtn('تأكيد الإلغاء','#A32D2D','#fff');
+  if(blocked){ok.disabled=true;ok.style.opacity='.45';ok.style.cursor='not-allowed';}
+  ok.onclick=async function(){
+    if(ok.disabled)return;
+    var reason=(m.box.querySelector('.cx-reason').value||'').trim();
+    if(reason.length<3){m.err('اكتب سبب الإلغاء.');return;}
+    var ret=null;
+    if(stock.length){
+      var pick=m.box.querySelector('input[name="cx-stock"]:checked');
+      if(!pick){m.err('اختار: المنتجات ترجع للمخزون ولا لا.');return;}
+      ret=pick.value==='yes';
+    }
+    m.err('');ok.disabled=true;ok.textContent='جاري الإلغاء...';
+    var res=null,ne=null;
+    try{res=await db.rpc('task_cancel',{p_task_id:tid,p_reason:reason,p_return_stock:ret,p_source:null});}catch(e){ne=e;}
+    if(ne||!res||res.error){
+      ok.disabled=false;ok.textContent='تأكيد الإلغاء';
+      m.err(ne?'انقطع الاتصال. افتح الطلب من جديد وتأكد من حالته قبل المحاولة مرة أخرى.':('لم يتم الإلغاء: '+((res&&res.error&&res.error.message)||'خطأ غير معروف')));
+      return;
+    }
+    m.ov.remove();
+    try{syncContractVisitFromTask(tid,'cancel');}catch(e){}
+    toast(ret===true?'تم إلغاء الطلب وإرجاع المنتجات للمخزون':'تم إلغاء الطلب');
+    openTask(tid);
+  };
+  m.foot.appendChild(ok);m.foot.appendChild(back);
+}
+
+function openRefundModal(defAmt){
+  if(!CT)return;
+  if(!cxCanRefund()){toast('تسجيل الاسترداد للمالية والمالك فقط',true);return;}
+  var tid=CT.id,net=cxNet(CT);
+  var m=cxModal('تسجيل استرداد — '+(CT.task_num||''));
+  m.body.innerHTML='<div style="background:#f7f6f1;border-radius:8px;padding:8px 12px;margin-bottom:10px">صافي المدفوع على الطلب: <b>'+f(net)+'</b></div>'
+    +'<label style="font-weight:700">المبلغ المردود للعميل <span style="color:#A32D2D">*</span></label>'
+    +'<input type="number" class="cx-amt" min="0" step="any" value="'+(defAmt>0?defAmt:'')+'" style="width:100%;box-sizing:border-box;margin:4px 0 10px;padding:8px;border:1px solid #ccc;border-radius:8px;font-size:14px">'
+    +'<label style="font-weight:700">طريقة الرد <span style="color:#A32D2D">*</span></label>'
+    +'<select class="cx-meth" style="width:100%;box-sizing:border-box;margin:4px 0 10px;padding:8px;border:1px solid #ccc;border-radius:8px;font-size:13px"><option value="">— اختار —</option><option value="Cash">💵 نقدي</option><option value="Instapay">📱 إنستاباي</option><option value="Bank transfer">🏦 تحويل بنكي</option><option value="Visa">💳 فيزا</option><option value="Cheque">📄 شيك</option></select>'
+    +'<label style="font-weight:700">ملاحظة</label>'
+    +'<input type="text" class="cx-note" placeholder="مثال: رد العربون بسبب إلغاء الطلب" style="width:100%;box-sizing:border-box;margin-top:4px;padding:8px;border:1px solid #ccc;border-radius:8px;font-size:13px">';
+  var back=cxBtn('رجوع','#fff','#333','#ccc');back.onclick=function(){m.ov.remove();};
+  var ok=cxBtn('تسجيل الاسترداد','#185FA5','#fff');
+  ok.onclick=async function(){
+    if(ok.disabled)return;
+    var amt=Number(m.box.querySelector('.cx-amt').value);
+    var meth=m.box.querySelector('.cx-meth').value;
+    var note=(m.box.querySelector('.cx-note').value||'').trim();
+    if(!isFinite(amt)||amt<=0){m.err('اكتب المبلغ (أكبر من صفر).');return;}
+    if(amt>net+0.001){m.err('المبلغ أكبر من صافي المدفوع ('+f(net)+').');return;}
+    if(!meth){m.err('اختار طريقة الرد.');return;}
+    m.err('');ok.disabled=true;ok.textContent='جاري الحفظ...';
+    var res=null,ne=null;
+    try{res=await db.rpc('task_refund',{p_task_id:tid,p_amount:Math.round(amt*100)/100,p_method:meth,p_note:note||null});}catch(e){ne=e;}
+    if(ne||!res||res.error){
+      ok.disabled=false;ok.textContent='تسجيل الاسترداد';
+      m.err(ne?'انقطع الاتصال. افتح الطلب من جديد وتأكد قبل المحاولة مرة أخرى.':('لم يتم الحفظ: '+((res&&res.error&&res.error.message)||'خطأ غير معروف')));
+      return;
+    }
+    m.ov.remove();toast('تم تسجيل الاسترداد');openTask(tid);
+  };
+  m.foot.appendChild(ok);m.foot.appendChild(back);
+}
+
+function openReopenTask(){
+  if(!CT||CT.status!=='cancel')return;
+  if(!(CU&&CU.role==='owner')){toast('إعادة الفتح للمالك فقط',true);return;}
+  var tid=CT.id;
+  var m=cxModal('إعادة فتح الطلب '+(CT.task_num||''));
+  m.body.innerHTML=(CT.cancel_stock_returned===true?'<div style="background:#FAEEDA;border-radius:8px;padding:10px 12px;color:#854F0B;margin-bottom:10px">المنتجات كانت رجعت للمخزون عند الإلغاء، وهتتخصم تاني عند إعادة الفتح.</div>':'')
+    +'<label style="font-weight:700">سبب إعادة الفتح <span style="color:#A32D2D">*</span></label>'
+    +'<textarea class="cx-reason" rows="3" style="width:100%;box-sizing:border-box;margin-top:4px;padding:8px;border:1px solid #ccc;border-radius:8px;font-size:13px;font-family:inherit"></textarea>'
+    +'<div style="margin-top:8px;font-size:12px;color:#888">الطلب هيرجع «قيد الانتظار».</div>';
+  var back=cxBtn('رجوع','#fff','#333','#ccc');back.onclick=function(){m.ov.remove();};
+  var ok=cxBtn('إعادة فتح','#0F6E56','#fff');
+  ok.onclick=async function(){
+    if(ok.disabled)return;
+    var reason=(m.box.querySelector('.cx-reason').value||'').trim();
+    if(reason.length<3){m.err('اكتب سبب إعادة الفتح.');return;}
+    m.err('');ok.disabled=true;ok.textContent='جاري...';
+    var res=null,ne=null;
+    try{res=await db.rpc('task_reopen',{p_task_id:tid,p_reason:reason});}catch(e){ne=e;}
+    if(ne||!res||res.error){ok.disabled=false;ok.textContent='إعادة فتح';m.err(ne?'انقطع الاتصال. افتح الطلب من جديد وتأكد قبل المحاولة مرة أخرى.':('لم يتم: '+((res&&res.error&&res.error.message)||'خطأ غير معروف')));return;}
+    m.ov.remove();
+    try{syncContractVisitFromTask(tid,'pending');}catch(e){}
+    toast('تم إعادة فتح الطلب');openTask(tid);
+  };
+  m.foot.appendChild(ok);m.foot.appendChild(back);
+}
+
+function cxRenderCancelled(ss){
+  var when='';
+  if(CT.cancelled_at){try{when=new Date(CT.cancelled_at).toLocaleString('ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit'});}catch(e){}}
+  var stockTxt=CT.cancel_stock_returned===true?'المنتجات رجعت للمخزون':CT.cancel_stock_returned===false?'المنتجات لم ترجع للمخزون':'';
+  var d=document.createElement('div');d.dir='rtl';
+  d.style.cssText='background:#FCEBEB;border:1px solid #E24B4A;border-radius:8px;padding:8px 12px;font-size:12px;color:#A32D2D;line-height:1.7;max-width:520px';
+  d.innerHTML='🚫 <b>الطلب ملغي ومقفول</b>'
+    +(CT.cancel_reason?'<div>السبب: <b>'+rhEsc(CT.cancel_reason)+'</b></div>':'<div>أُلغي قبل تفعيل نظام الإلغاء الجديد (بدون سبب مسجل).</div>')
+    +((CT.cancelled_by||when)?'<div>بواسطة '+rhEsc(CT.cancelled_by||'—')+(when?' — '+rhEsc(when):'')+'</div>':'')
+    +(stockTxt?'<div>'+stockTxt+'</div>':'');
+  ss.appendChild(d);
+  if(CU&&CU.role==='owner'){
+    var b=document.createElement('button');b.className='btn bs';b.textContent='↺ إعادة فتح';b.style.marginInlineStart='6px';
+    b.onclick=openReopenTask;ss.appendChild(b);
+  }
+}
+/* hide editing on cancelled tasks; show the refund button to finance/owner when money is on the task */
+function tdApplyCancelLock(){
+  if(!CT)return;
+  var cancelled=CT.status==='cancel';
+  var ep=document.getElementById('edit-prods-btn');if(ep&&cancelled)ep.style.display='none';
+  var rp=document.getElementById('rec-pay-btn');if(rp&&cancelled)rp.style.display='none';
+  var rf=document.getElementById('refund-btn');
+  if(!rf&&rp&&rp.parentNode){
+    rf=document.createElement('button');rf.id='refund-btn';rf.className='btn bs';
+    rf.style.cssText='font-size:12px;margin-inline-start:6px;border-color:#185FA5;color:#185FA5';
+    rf.textContent='↩ استرداد';rf.onclick=function(){openRefundModal(cxNet(CT));};
+    rp.parentNode.insertBefore(rf,rp.nextSibling);
+  }
+  if(rf)rf.style.display=(!cancelled&&cxCanRefund()&&cxNet(CT)>0.001)?'':'none';
+}
+
 /* ── CHANGE HISTORY (owner only) — reads public.record_history ── */
 var RH_TABLES={
   tasks:['tasks','task_products','quotations','quotation_items','payments'],
@@ -11038,7 +11244,7 @@ var RH_TABLES={
   stock:['inventory','spare_parts']
 };
 var RH_TNAME={tasks:'بيانات المهمة',task_products:'بنود المهمة',payments:'المدفوعات',quotations:'عرض السعر',quotation_items:'بنود عرض السعر',attendance:'الحضور',deductions:'الخصومات',payroll:'بيانات الراتب',payroll_items:'بنود الراتب',leave_usage:'رصيد الإجازات',po_payments:'مدفوعات الموردين',dispatches:'أمر الصرف',dispatch_items:'أصناف أمر الصرف',dispatch_assignments:'توزيع القطع على المهام',inventory:'المخزون',spare_parts:'قطع الغيار'};
-var RH_F={name:'البند',qty:'الكمية',price:'السعر',unit_price:'سعر الوحدة',amount:'المبلغ',method:'طريقة الدفع',note:'ملاحظة',notes:'ملاحظات',status:'الحالة',pay_status:'حالة الدفع',approved:'معتمد',customer_name:'العميل',type:'النوع',kind:'النوع',description:'الوصف',due_date:'تاريخ الاستحقاق',date:'التاريخ',salesperson:'المندوب',technician_name:'الفني',address:'العنوان',from_address:'من عنوان',to_address:'إلى عنوان',branch:'الفرع',time_slot:'الموعد',discount_amount:'الخصم (مبلغ)',discount_percent:'الخصم (%)',discount_note:'سبب الخصم',use_tax:'الضريبة',completion_notes:'ملاحظات الإنهاء',technician_note:'ملاحظة الفني',customer_confirmed:'تأكيد العميل',installation_date:'تاريخ التركيب',installation_tech:'فني التركيب',installation_status:'حالة التركيب',needs_followup:'يحتاج متابعة',followup_done:'تمت المتابعة',followup_notes:'ملاحظات المتابعة',dispatch_approved:'اعتماد الصرف',dispatch_notes:'ملاحظات الصرف',employee_name:'الموظف',check_in:'الحضور',check_out:'الانصراف',ded_type:'نوع الخصم',ded_value:'قيمة الخصم',reason:'السبب',base_salary:'الراتب الأساسي',allowances:'البدلات',social_insurance:'التأمينات',annual_leave:'الإجازات السنوية',item_type:'نوع البند',month:'الشهر',year:'السنة',days_deducted:'أيام مخصومة',entry_date:'التاريخ',part_name:'القطعة',unit:'الوحدة',qty_out:'المنصرف',qty_returned:'المرتجع',cost_per_unit:'تكلفة الوحدة',cost:'التكلفة',task_num:'رقم المهمة',dispatch_num:'رقم الأمر',return_num:'رقم المرتجع',warehouse:'المخزن',dispatch_type:'نوع الصرف',refund_amount:'مبلغ الاسترداد',brand:'الماركة',model:'الموديل',hp:'القدرة',sold:'المباع',low_alert:'حد التنبيه',low_stock_alert:'حد التنبيه',custody_qty:'العهدة',initial_qty:'الكمية الأولية',quote_num:'رقم العرض',inspection_findings:'نتيجة الفحص',repair_desc:'وصف الإصلاح',customer_notes:'ملاحظات للعميل',internal_notes:'ملاحظات داخلية',response:'رد العميل',rejection_reason:'سبب الرفض',validity_date:'صلاحية العرض'};
+var RH_F={name:'البند',qty:'الكمية',price:'السعر',unit_price:'سعر الوحدة',amount:'المبلغ',method:'طريقة الدفع',note:'ملاحظة',notes:'ملاحظات',status:'الحالة',pay_status:'حالة الدفع',approved:'معتمد',customer_name:'العميل',type:'النوع',kind:'النوع',description:'الوصف',due_date:'تاريخ الاستحقاق',date:'التاريخ',salesperson:'المندوب',technician_name:'الفني',address:'العنوان',from_address:'من عنوان',to_address:'إلى عنوان',branch:'الفرع',time_slot:'الموعد',discount_amount:'الخصم (مبلغ)',discount_percent:'الخصم (%)',discount_note:'سبب الخصم',use_tax:'الضريبة',completion_notes:'ملاحظات الإنهاء',technician_note:'ملاحظة الفني',customer_confirmed:'تأكيد العميل',installation_date:'تاريخ التركيب',installation_tech:'فني التركيب',installation_status:'حالة التركيب',needs_followup:'يحتاج متابعة',followup_done:'تمت المتابعة',followup_notes:'ملاحظات المتابعة',dispatch_approved:'اعتماد الصرف',dispatch_notes:'ملاحظات الصرف',employee_name:'الموظف',check_in:'الحضور',check_out:'الانصراف',ded_type:'نوع الخصم',ded_value:'قيمة الخصم',reason:'السبب',base_salary:'الراتب الأساسي',allowances:'البدلات',social_insurance:'التأمينات',annual_leave:'الإجازات السنوية',item_type:'نوع البند',month:'الشهر',year:'السنة',days_deducted:'أيام مخصومة',entry_date:'التاريخ',part_name:'القطعة',unit:'الوحدة',qty_out:'المنصرف',qty_returned:'المرتجع',cost_per_unit:'تكلفة الوحدة',cost:'التكلفة',task_num:'رقم المهمة',dispatch_num:'رقم الأمر',return_num:'رقم المرتجع',warehouse:'المخزن',dispatch_type:'نوع الصرف',refund_amount:'مبلغ الاسترداد',brand:'الماركة',model:'الموديل',hp:'القدرة',sold:'المباع',low_alert:'حد التنبيه',low_stock_alert:'حد التنبيه',custody_qty:'العهدة',initial_qty:'الكمية الأولية',quote_num:'رقم العرض',inspection_findings:'نتيجة الفحص',repair_desc:'وصف الإصلاح',customer_notes:'ملاحظات للعميل',internal_notes:'ملاحظات داخلية',response:'رد العميل',rejection_reason:'سبب الرفض',validity_date:'صلاحية العرض',cancel_reason:'سبب الإلغاء',cancelled_by:'ألغاه',cancel_stock_returned:'رجوع المنتجات للمخزون',reopen_reason:'سبب إعادة الفتح',reopened_by:'أعاد الفتح'};
 var RH_V={pending:'قيد الانتظار',in_progress:'جاري التنفيذ',done:'تم',completed:'مكتمل',cancelled:'ملغي',canceled:'ملغي',open:'مفتوح',pending_confirm:'بانتظار الاعتماد',confirmed:'مؤكد',partial:'مسترد جزئياً',returned:'مسترد بالكامل',approved:'موافق عليه',rejected:'مرفوض',draft:'مسودة',sent:'مُرسل',invoiced:'تمت الفوترة',paid:'مدفوع',unpaid:'غير مدفوع',partially_paid:'مدفوع جزئياً',cash:'نقدي',cancel:'ملغي',sales:'بيع',maintenance:'صيانة',installation:'تركيب',sale_install:'بيع وتركيب',relocation:'نقل',inspection:'معاينة',transfer:'تحويل',instapay:'إنستاباي',cheque:'شيك'};
 var RH_ROWSKEY={task_products:function(r){return (r.name||'')+'|'+(r.inventory_id||'');},quotation_items:function(r){return (r.name||'')+'|'+(r.quote_id||'');},attendance:function(r){return r.employee_id||r.employee_name;},dispatch_items:function(r){return r.part_id||r.part_name;},dispatch_assignments:function(r){return (r.dispatch_item_id||r.part_name)+'|'+(r.task_id||'');}};
 var RH_MONEY={price:1,unit_price:1,amount:1,cost:1,cost_per_unit:1,base_salary:1,allowances:1,social_insurance:1,refund_amount:1,discount_amount:1};
