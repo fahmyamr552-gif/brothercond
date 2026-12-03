@@ -451,6 +451,7 @@ td{padding:10px 12px;border-color:#edf1ee;overflow-wrap:anywhere}
     <div class="ni" id="ni-hist" onclick="openHistory({})">&#9632; <span>سجل التغييرات</span></div>
     <div class="ni" id="ni-inv" onclick="go('inv',this)">&#9632; <span data-t="inventory">Inventory</span></div>
     <div class="ni" id="ni-pur" onclick="go('pur',this)">&#9632; <span data-t="purchases">Purchases</span></div>
+    <div class="ni" id="ni-finc" onclick="openFinCenter()" style="display:none">&#9632; <span>مركز المالية</span> <span id="finc-badge" style="display:none;background:#c0392b;color:#fff;border-radius:10px;padding:0 7px;font-size:11px;font-weight:700;margin-inline-start:4px"></span></div>
     <div class="ni" id="ni-fin" onclick="go('fin',this)">&#9632; <span data-t="finance">Finance</span></div>
     <div class="ni" id="ni-cust" onclick="go('cust',this)">&#9632; <span data-t="customers">Customers</span></div>
     <div class="ni" id="ni-sup" onclick="go('sup',this)">&#9632; <span data-t="suppliers">Suppliers</span></div>
@@ -470,7 +471,7 @@ td{padding:10px 12px;border-color:#edf1ee;overflow-wrap:anywhere}
 <div class="mn">
 <div class="tb">
   <button class="hamburger" onclick="toggleSidebar()" style="display:none;background:none;border:none;font-size:22px;cursor:pointer;padding:4px 10px;color:#333">&#9776;</button>
-  <div class="tt" id="ptitle">Dashboard</div><span style="font-size:10px;color:#bbb;margin-inline-start:8px">v2026-12-22</span>
+  <div class="tt" id="ptitle">Dashboard</div><span style="font-size:10px;color:#bbb;margin-inline-start:8px">v2026-12-23</span>
   <div style="display:flex;align-items:center;gap:8px"><div class="lang-btns"><button class="lbtn on" onclick="setLang('en',this)">EN</button><button class="lbtn" onclick="setLang('ar',this)">عربي</button></div><div id="tact" style="display:flex;gap:7px"></div></div>
 </div>
 <div class="ct">
@@ -1161,6 +1162,10 @@ td{padding:10px 12px;border-color:#edf1ee;overflow-wrap:anywhere}
 </div>
 
 <!-- FINANCE -->
+<div class="pg" id="pg-finc">
+  <div id="finc-body" style="max-width:1200px"></div>
+</div>
+
 <div class="pg" id="pg-fin">
   <div id="fin-filter"></div>
   <div class="r4" id="fstats" style="margin-bottom:14px"></div>
@@ -1597,6 +1602,9 @@ function applyRole(){
   // Attendance: owner/admin/finance, plus specific users granted access by username
   var ATT_USERS=['heba'];
   if(attNav)attNav.style.display=(CU&&(CU.role==='owner'||roleEq('admin')||roleEq('finance')||ATT_USERS.includes(CU.username)))?'':'none';
+  var fincNav=document.getElementById('ni-finc');
+  if(fincNav)fincNav.style.display=fincCan()?'':'none';
+  if(fincCan()){try{fincRefreshBadge();}catch(e){}if(!window._fincTimer)window._fincTimer=setInterval(function(){try{fincRefreshBadge();}catch(e){}},180000);}
   var histNav=document.getElementById('ni-hist');
   if(histNav)histNav.style.display=(CU&&CU.role==='owner')?'':'none';
   var bkNav=document.getElementById('ni-bk');
@@ -1651,7 +1659,7 @@ function go(pg,el){
   const pge=document.getElementById('pg-'+pg);
   if(pge)pge.classList.add('on');
   if(el)el.classList.add('on');
-  const titlesMap={hist:'سجل التغييرات',dash:'dashboard',tasks:'tasks',inv:'inventory','np':'addproduct',pur:'purchases','npo':'newpo',fin:'finance',cust:'customers','cd':'customer',sup:'suppliers','sd':'supplier',usr:'users',disp:'dispatches','nt':'newtask','td':'tasks',plan:'خطة يومية',fb:'آراء العملاء',fu:'الاستكمالات',appr:'الموافقات',ds:'أوامر الصرف',rep:'التقرير اليومي',ded:'الخصومات',mydash:'لوحتي',pay:'الرواتب',att:'الحضور',ct:'عقود الصيانة',bk:'طلبات الحجز',pl:'قائمة الأسعار',cases:'الشكاوى'};
+  const titlesMap={finc:'مركز المالية',hist:'سجل التغييرات',dash:'dashboard',tasks:'tasks',inv:'inventory','np':'addproduct',pur:'purchases','npo':'newpo',fin:'finance',cust:'customers','cd':'customer',sup:'suppliers','sd':'supplier',usr:'users',disp:'dispatches','nt':'newtask','td':'tasks',plan:'خطة يومية',fb:'آراء العملاء',fu:'الاستكمالات',appr:'الموافقات',ds:'أوامر الصرف',rep:'التقرير اليومي',ded:'الخصومات',mydash:'لوحتي',pay:'الرواتب',att:'الحضور',ct:'عقود الصيانة',bk:'طلبات الحجز',pl:'قائمة الأسعار',cases:'الشكاوى'};
   const titles={}; Object.entries(titlesMap).forEach(([k,v])=>titles[k]=t(v));
   document.getElementById('ptitle').textContent=titles[pg]||pg;
   const ta=document.getElementById('tact');ta.innerHTML='';
@@ -1666,6 +1674,7 @@ function go(pg,el){
   if(pg==='appr'){bcaCheck();if(qtCanPrice())try{prqLoadInbox('prq-inbox-appr');}catch(e){}}
   if(pg==='inv'){invApplyViewOnly();loadInv();}
   if(pg==='pur')loadPur();
+  if(pg==='finc')loadFinCenter();
   if(pg==='fin'){loadFinStats();finTab('all',document.querySelector('.tab.on')||document.querySelector('.tab'));}
   if(pg==='cust')loadCust();
   if(pg==='sup')loadSup();
@@ -11075,7 +11084,7 @@ function cxModal(title){
 }
 function cxBtn(label,bg,fg,border){var b=document.createElement('button');b.textContent=label;b.style.cssText='padding:9px 18px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;border:1px solid '+(border||bg)+';background:'+bg+';color:'+fg;return b;}
 
-async function openCancelTask(){
+async function openCancelTask(prefill){
   if(!CT)return;
   if(CT.status==='cancel'){toast('الطلب ملغي بالفعل',true);return;}
   var task=CT,tid=CT.id;
@@ -11094,7 +11103,7 @@ async function openCancelTask(){
   if(Math.abs(net)>0.001){
     blocked=true;
     h+='<div style="background:#FCEBEB;border-radius:8px;padding:10px 12px;color:#A32D2D;margin-bottom:10px"><b>لا يمكن الإلغاء الآن:</b> على الطلب مدفوعات صافيها <b>'+f(net)+'</b>. '
-      +(cxCanRefund()?'سجّل استرداد المبلغ أولاً، ثم ألغِ الطلب.':'يجب على المالية تسجيل استرداد المبلغ أولاً، ثم يمكن الإلغاء.')+'</div>';
+      +(cxCanRefund()?'سجّل استرداد المبلغ أولاً، ثم ألغِ الطلب.':'يجب على المالية تسجيل استرداد المبلغ أولاً. اكتب السبب وأرسل «طلب إلغاء» للمالية بالزر بالأسفل.')+'</div>';
   }
   if(task.type==='بيع مباشر')h+='<div style="background:#FAEEDA;border-radius:8px;padding:10px 12px;color:#854F0B;margin-bottom:10px">ده بيع مباشر: قطع الغيار بترجع للمخزون من زر «استرجاع ومرتجع» في أمر الصرف.</div>';
   h+='<label style="font-weight:700">سبب الإلغاء <span style="color:#A32D2D">*</span></label>'
@@ -11108,11 +11117,31 @@ async function openCancelTask(){
   }
   h+='<div style="margin-top:10px;font-size:12px;color:#888">بعد الإلغاء الطلب بيتقفل: مفيش تغيير حالة ولا بنود ولا مدفوعات. إعادة الفتح للمالك فقط.</div>';
   m.body.innerHTML=h;
+  if(prefill){var _rt=m.box.querySelector('.cx-reason');if(_rt)_rt.value=prefill;}
   var back=cxBtn('رجوع','#fff','#333','#ccc');back.onclick=function(){m.ov.remove();};
   if(Math.abs(net)>0.001&&cxCanRefund()){
     var rb=cxBtn('↩ تسجيل استرداد '+f(net),'#E6F1FB','#185FA5','#185FA5');
     rb.onclick=function(){m.ov.remove();openRefundModal(net);};
     m.foot.appendChild(rb);
+  }
+  if(Math.abs(net)>0.001&&!cxCanRefund()&&!kids.length){
+    var oq=await db.from('task_cancel_requests').select('id,reason,requested_by_name,requested_at').eq('task_id',tid).eq('status','open').limit(1);
+    var openReq=((oq&&oq.data)||[])[0];
+    if(openReq){
+      m.body.insertAdjacentHTML('afterbegin','<div style="background:#FAEEDA;border-radius:8px;padding:10px 12px;color:#854F0B;margin-bottom:10px">📨 تم إرسال طلب إلغاء للمالية بواسطة <b>'+rhEsc(openReq.requested_by_name||'—')+'</b> ('+rhEsc(openReq.reason||'')+') — بانتظار تسجيل الاسترداد.</div>');
+    }else{
+      var sb=cxBtn('📨 إرسال طلب إلغاء للمالية','#FAEEDA','#854F0B','#EF9F27');
+      sb.onclick=async function(){
+        if(sb.disabled)return;
+        var rs=(m.box.querySelector('.cx-reason').value||'').trim();
+        if(rs.length<3){m.err('اكتب سبب الإلغاء قبل إرسال الطلب.');return;}
+        sb.disabled=true;m.err('');
+        var rr=null;try{rr=await db.rpc('task_cancel_request',{p_task_id:tid,p_reason:rs});}catch(e){rr={error:{message:'انقطع الاتصال'}};}
+        if(!rr||rr.error){sb.disabled=false;m.err('لم يتم الإرسال: '+((rr&&rr.error&&rr.error.message)||''));return;}
+        m.ov.remove();toast('تم إرسال طلب الإلغاء للمالية');openTask(tid);
+      };
+      m.foot.appendChild(sb);
+    }
   }
   var ok=cxBtn('تأكيد الإلغاء','#A32D2D','#fff');
   if(blocked){ok.disabled=true;ok.style.opacity='.45';ok.style.cursor='not-allowed';}
@@ -11142,11 +11171,12 @@ async function openCancelTask(){
   m.foot.appendChild(ok);m.foot.appendChild(back);
 }
 
-function openRefundModal(defAmt){
-  if(!CT)return;
+function openRefundModal(defAmt,opts){
+  opts=opts||null;
+  if(!opts&&!CT)return;
   if(!cxCanRefund()){toast('تسجيل الاسترداد للمالية والمالك فقط',true);return;}
-  var tid=CT.id,net=cxNet(CT);
-  var m=cxModal('تسجيل استرداد — '+(CT.task_num||''));
+  var tid=opts?opts.id:CT.id,net=opts?(Number(opts.net)||0):cxNet(CT);
+  var m=cxModal('تسجيل استرداد — '+((opts?opts.task_num:CT.task_num)||''));
   m.body.innerHTML='<div style="background:#f7f6f1;border-radius:8px;padding:8px 12px;margin-bottom:10px">صافي المدفوع على الطلب: <b>'+f(net)+'</b></div>'
     +'<label style="font-weight:700">المبلغ المردود للعميل <span style="color:#A32D2D">*</span></label>'
     +'<input type="number" class="cx-amt" min="0" step="any" value="'+(defAmt>0?defAmt:'')+'" style="width:100%;box-sizing:border-box;margin:4px 0 10px;padding:8px;border:1px solid #ccc;border-radius:8px;font-size:14px">'
@@ -11172,7 +11202,9 @@ function openRefundModal(defAmt){
       m.err(ne?'انقطع الاتصال. افتح الطلب من جديد وتأكد قبل المحاولة مرة أخرى.':('لم يتم الحفظ: '+((res&&res.error&&res.error.message)||'خطأ غير معروف')));
       return;
     }
-    m.ov.remove();toast('تم تسجيل الاسترداد');openTask(tid);
+    m.ov.remove();toast('تم تسجيل الاسترداد');
+    if(opts&&opts.after)opts.after();else openTask(tid);
+    try{fincRefreshBadge();}catch(e){}
   };
   m.foot.appendChild(ok);m.foot.appendChild(back);
 }
@@ -11233,7 +11265,196 @@ function tdApplyCancelLock(){
     rp.parentNode.insertBefore(rf,rp.nextSibling);
   }
   if(rf)rf.style.display=(!cancelled&&cxCanRefund()&&cxNet(CT)>0.001)?'':'none';
+  var tidB=CT.id,old=document.getElementById('cx-req-banner');if(old)old.remove();
+  if(cancelled)return;
+  db.from('task_cancel_requests').select('reason,requested_by_name,requested_at').eq('task_id',tidB).eq('status','open').limit(1).then(function(r){
+    var x=((r&&r.data)||[])[0];if(!x||!CT||CT.id!==tidB)return;
+    var tdPg=document.getElementById('pg-td');var firstCard=tdPg&&tdPg.querySelector('.cd');if(!firstCard)return;
+    var el=document.createElement('div');el.id='cx-req-banner';el.dir='rtl';
+    el.style.cssText='background:#FAEEDA;border:1px solid #EF9F27;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:12.5px;color:#854F0B;line-height:1.7';
+    el.innerHTML='📨 <b>طلب إلغاء مفتوح — بانتظار المالية</b><div>السبب: '+rhEsc(x.reason||'')+' — بواسطة '+rhEsc(x.requested_by_name||'—')+' ('+rhEsc(fincWhen(x.requested_at))+')</div>'
+      +(cxCanRefund()?'<div>سجّل الاسترداد ثم ألغِ الطلب من زر «ملغي».</div>':'');
+    firstCard.parentNode.insertBefore(el,firstCard);
+  });
 }
+
+/* ── FINANCE ACTION CENTER (finance, finance_manager, owner) — reads public.finance_action_center ── */
+var FINC=null;
+function fincCan(){return !!(CU&&['owner','finance','finance_manager'].indexOf(CU.role)>=0);}
+var FINC_TYPE={sales:'بيع',maintenance:'صيانة',installation:'تركيب',uninstall:'فك',uninstall_install:'فك وتركيب',pull:'سحب',inspection:'معاينة','بيع مباشر':'بيع مباشر',sale_install:'بيع وتركيب'};
+var FINC_STATUS={pending:'قيد الانتظار',progress:'جاري التنفيذ',field_done:'تم ميدانياً',done:'مكتمل',cancel:'ملغي'};
+function fincN(n){return Math.round(Number(n)||0).toLocaleString('en-US');}
+function fincDays(d){if(!d)return null;var t=new Date(d);if(isNaN(t))return null;return Math.max(0,Math.floor((Date.now()-t.getTime())/86400000));}
+function fincAge(d){var n=fincDays(d);if(n===null)return '—';var c=n>30?'#A32D2D':n>7?'#854F0B':'#3B6D11';return '<span style="color:'+c+';font-weight:700;white-space:nowrap">'+(n===0?'اليوم':n+' يوم')+'</span>';}
+function fincWhen(d){if(!d)return '—';try{return new Date(d).toLocaleString('ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});}catch(e){return String(d);}}
+function fincDate(d){if(!d)return '—';try{return new Date(d).toLocaleDateString('ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'short',year:'numeric'});}catch(e){return String(d);}}
+function fincTask(r){
+  return '<a href="#" data-tid="'+rhEsc(r.task_id)+'" onclick="event.preventDefault();openTask(this.dataset.tid)" style="font-weight:800;color:#185FA5;text-decoration:none;white-space:nowrap">'+rhEsc(r.task_num||'—')+'</a>'
+    +'<div style="font-size:11px;color:#888;white-space:nowrap">'+rhEsc(FINC_TYPE[r.type]||r.type||'')+(r.branch?' · '+rhEsc(r.branch):'')+'</div>';
+}
+function fincCust(r){return '<div style="font-weight:600">'+rhEsc(r.customer_name||'—')+'</div>'+(r.phone?'<div style="font-size:11px;color:#888;direction:ltr;text-align:right">'+rhEsc(r.phone)+'</div>':'');}
+function fincBtn(label,kind,attrs){
+  var st={p:'background:#0F6E56;color:#fff;border:1px solid #0F6E56',d:'background:#fff;color:#A32D2D;border:1px solid #E24B4A',b:'background:#E6F1FB;color:#185FA5;border:1px solid #185FA5',g:'background:#fff;color:#333;border:1px solid #ccc'}[kind]||'';
+  return '<button '+attrs+' style="'+st+';border-radius:6px;padding:4px 10px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;margin:2px">'+label+'</button>';
+}
+function fincTable(head,rows){
+  return '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px;min-width:720px"><thead><tr style="background:#f7f6f1">'
+    +head.map(function(h){return '<th style="padding:8px 10px;text-align:right;font-size:11.5px;color:#666;font-weight:700;white-space:nowrap">'+h+'</th>';}).join('')
+    +'</tr></thead><tbody>'+rows.map(function(r){return '<tr style="border-top:1px solid #f0efe9;vertical-align:top">'+r.map(function(c){return '<td style="padding:8px 10px">'+c+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>';
+}
+function fincSection(id,icon,title,hint,count,amount,color,body){
+  return '<div class="cd" id="finc-'+id+'" style="margin-bottom:14px;padding:0;overflow:hidden">'
+    +'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid #f0efe9;border-inline-start:4px solid '+color+'">'
+      +'<div><div style="font-size:15px;font-weight:800">'+icon+' '+title+' <span style="background:'+(count?color:'#bbb')+';color:#fff;border-radius:10px;padding:0 8px;font-size:11px;margin-inline-start:4px">'+count+'</span></div>'
+      +'<div style="font-size:12px;color:#888;margin-top:2px">'+hint+'</div></div>'
+      +(amount!==null?'<div style="text-align:left"><div style="font-size:11px;color:#888">الإجمالي</div><div style="font-size:16px;font-weight:800;color:'+color+'">'+fincN(amount)+' ج.م</div></div>':'')
+    +'</div>'
+    +(count?body:'<div style="padding:14px 16px;color:#3B6D11;font-size:13px">✓ لا يوجد شيء هنا حالياً.</div>')
+  +'</div>';
+}
+async function loadFinCenter(){
+  var el=document.getElementById('finc-body');if(!el)return;
+  if(!fincCan()){el.innerHTML='<div class="cd" style="color:#A32D2D">مركز المالية للمالية والمالك فقط.</div>';return;}
+  if(!FINC)el.innerHTML='<div style="padding:30px;text-align:center;color:#888">جاري التحميل...</div>';
+  var res=null;
+  try{res=await db.rpc('finance_action_center');}catch(e){res={error:{message:String(e.message||e)}};}
+  if(!res||res.error){el.innerHTML='<div class="cd" style="color:#A32D2D">تعذر تحميل مركز المالية: '+rhEsc((res&&res.error&&res.error.message)||'')+' <button class="btn bs" onclick="loadFinCenter()">إعادة المحاولة</button></div>';return;}
+  FINC=res.data||{};
+  fincRender();fincBadge(FINC);
+}
+function fincSum(a,k){return (a||[]).reduce(function(s,x){return s+(Number(x[k])||0);},0);}
+function fincRender(){
+  var el=document.getElementById('finc-body');if(!el||!FINC)return;
+  var D=FINC;
+  var pp=D.pending_payments||[],cr=D.cancel_requests||[],op=D.overpaid||[],cm=D.cancelled_money||[],rc=D.receivables||[],np=D.no_priced_lines||[],ds=D.dispatches||[],po=D.purchase_orders||[];
+  var urgent=pp.length+cr.length+op.length+cm.length;
+  var card=function(id,label,count,amt,color){
+    return '<div onclick="var e=document.getElementById(\'finc-'+id+'\');if(e)e.scrollIntoView({behavior:\'smooth\',block:\'start\'})" style="cursor:pointer;background:#fff;border:1px solid #e0ddd8;border-top:3px solid '+(count?color:'#ccc')+';border-radius:10px;padding:12px 14px">'
+      +'<div style="font-size:12px;color:#666;font-weight:600">'+label+'</div>'
+      +'<div style="display:flex;align-items:baseline;gap:8px;margin-top:4px"><span style="font-size:24px;font-weight:800;color:'+(count?color:'#999')+'">'+count+'</span>'
+      +(amt!==null?'<span style="font-size:12px;color:#888">'+fincN(amt)+' ج.م</span>':'')+'</div></div>';
+  };
+  var h='<div dir="rtl">'
+    +'<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">'
+      +'<div><div style="font-size:18px;font-weight:800">مركز إجراءات المالية</div><div style="font-size:12px;color:#888">'+(urgent?('<b style="color:#A32D2D">'+urgent+'</b> بند يحتاج إجراء الآن'):'لا توجد إجراءات عاجلة')+' · آخر تحديث '+rhEsc(fincWhen(D.generated_at))+'</div></div>'
+      +'<button class="btn bs" onclick="loadFinCenter()">↻ تحديث</button>'
+    +'</div>'
+    +'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-bottom:16px">'
+      +card('pp','دفعات بانتظار التحقق',pp.length,fincSum(pp,'amount'),'#854F0B')
+      +card('cr','طلبات إلغاء بانتظار الاسترداد',cr.length,fincSum(cr,'net'),'#A32D2D')
+      +card('op','مبالغ زائدة للعملاء',op.length,fincSum(op,'extra'),'#6B3FA0')
+      +card('cm','طلبات ملغاة عليها مبالغ',cm.length,fincSum(cm,'net'),'#A32D2D')
+      +card('rc','مستحقات على العملاء',rc.length,fincSum(rc,'remaining'),'#185FA5')
+      +card('np','مدفوع بدون بنود مسعّرة',np.length,fincSum(np,'net'),'#854F0B')
+      +card('ds','أوامر صرف بانتظار الاعتماد',ds.length,null,'#0F6E56')
+      +card('po','أوامر شراء بانتظار التأكيد',po.length,fincSum(po,'total'),'#0F6E56')
+    +'</div>';
+
+  h+=fincSection('pp','💳','دفعات بانتظار التحقق','دفعات سجّلها الفريق ولم تتأكد المالية من استلامها. الاعتماد يحدّث حالة الدفع؛ الرفض يحذف الدفعة مع حفظ السبب في السجل.',pp.length,fincSum(pp,'amount'),'#854F0B',
+    fincTable(['الطلب','العميل','المبلغ','الطريقة / ملاحظة','إجمالي الطلب','المعتمد قبلها','سُجلت','الإجراء'],pp.map(function(r){
+      return [fincTask(r),fincCust(r),'<b>'+fincN(r.amount)+'</b>',rhEsc(r.method||'—')+(r.note?'<div style="font-size:11px;color:#888">'+rhEsc(r.note)+'</div>':''),fincN(r.grand),fincN(r.paid_approved),
+        rhEsc(fincWhen(r.created_at))+'<div>'+fincAge(r.created_at)+'</div>'+(r.task_status==='cancel'?'<div style="color:#A32D2D;font-size:11px">على طلب ملغي</div>':''),
+        fincBtn('✓ اعتماد','p','data-id="'+rhEsc(r.id)+'" onclick="fincPayReview(this.dataset.id,true)"')+fincBtn('✕ رفض','d','data-id="'+rhEsc(r.id)+'" onclick="fincPayReview(this.dataset.id,false)"')];})));
+
+  h+=fincSection('cr','🚫','طلبات إلغاء بانتظار الاسترداد','الفريق طلب إلغاء طلبات عليها مدفوعات. سجّل استرداد المبلغ، ثم «إتمام الإلغاء» (بنفس السبب)، أو ارفض الطلب مع السبب.',cr.length,fincSum(cr,'net'),'#A32D2D',
+    fincTable(['الطلب','العميل','السبب','طلبها','الإجمالي','صافي المدفوع','الإجراء'],cr.map(function(r){
+      var refund=Number(r.net)>0.001;
+      return [fincTask(r),fincCust(r),'<div style="max-width:220px">'+rhEsc(r.reason)+'</div>',rhEsc(r.requested_by_name||'—')+'<div style="font-size:11px;color:#888">'+rhEsc(fincWhen(r.requested_at))+'</div><div>'+fincAge(r.requested_at)+'</div>',
+        fincN(r.grand),'<b style="color:'+(refund?'#A32D2D':'#3B6D11')+'">'+fincN(r.net)+'</b>'+(Number(r.pend)?'<div style="font-size:11px;color:#854F0B">منها '+fincN(r.pend)+' بانتظار التحقق</div>':''),
+        (refund?fincBtn('↩ استرداد '+fincN(r.net),'b','data-tid="'+rhEsc(r.task_id)+'" data-num="'+rhEsc(r.task_num)+'" data-net="'+rhEsc(r.net)+'" onclick="fincRefund(this.dataset.tid,this.dataset.num,Number(this.dataset.net))"'):'')
+        +fincBtn('🚫 إتمام الإلغاء','d','data-tid="'+rhEsc(r.task_id)+'" data-reason="'+rhEsc(r.reason)+'" onclick="fincFinishCancel(this.dataset.tid,this.dataset.reason)"'+(refund?' disabled title="سجّل الاسترداد أولاً"':''))
+        +fincBtn('رفض الطلب','g','data-id="'+rhEsc(r.id)+'" onclick="fincRejectRequest(this.dataset.id)"')];})));
+
+  h+=fincSection('op','💰','مبالغ زائدة للعملاء','العميل دفع أكثر من قيمة الطلب (بعد الخصم). رد الفرق، أو افتح الطلب لو الفرق مقصود (رصيد للعميل).',op.length,fincSum(op,'extra'),'#6B3FA0',
+    fincTable(['الطلب','العميل','قيمة الطلب','المدفوع','الزيادة','الحالة','الإجراء'],op.map(function(r){
+      return [fincTask(r),fincCust(r),fincN(r.grand),fincN(r.net),'<b style="color:#6B3FA0">'+fincN(r.extra)+'</b>',rhEsc(FINC_STATUS[r.task_status]||r.task_status),
+        fincBtn('↩ رد '+fincN(r.extra),'b','data-tid="'+rhEsc(r.task_id)+'" data-num="'+rhEsc(r.task_num)+'" data-net="'+rhEsc(r.net)+'" data-amt="'+rhEsc(r.extra)+'" onclick="fincRefund(this.dataset.tid,this.dataset.num,Number(this.dataset.net),Number(this.dataset.amt))"')];})));
+
+  h+=fincSection('cm','🧾','طلبات ملغاة عليها مبالغ','طلبات ملغاة وما زال عليها مدفوعات بدون استرداد مسجل. المسموح الوحيد هنا: تسجيل استرداد حتى يصبح الرصيد صفر.',cm.length,fincSum(cm,'net'),'#A32D2D',
+    fincTable(['الطلب','العميل','تاريخ الطلب','سبب الإلغاء','صافي المدفوع','الإجراء'],cm.map(function(r){
+      return [fincTask(r),fincCust(r),rhEsc(fincDate(r.date)),r.cancel_reason?rhEsc(r.cancel_reason)+'<div style="font-size:11px;color:#888">'+rhEsc(r.cancelled_by||'')+'</div>':'<span style="color:#888">أُلغي قبل النظام الجديد</span>',
+        '<b style="color:#A32D2D">'+fincN(r.net)+'</b>',
+        Number(r.net)>0?fincBtn('↩ استرداد '+fincN(r.net),'b','data-tid="'+rhEsc(r.task_id)+'" data-num="'+rhEsc(r.task_num)+'" data-net="'+rhEsc(r.net)+'" onclick="fincRefund(this.dataset.tid,this.dataset.num,Number(this.dataset.net))"'):'<span style="font-size:11px;color:#888">رصيد سالب — راجع الطلب</span>'];})));
+
+  var buckets=[['0–7 أيام',0,7,'#3B6D11'],['8–30 يوم',8,30,'#854F0B'],['أكثر من 30 يوم',31,1e9,'#A32D2D']];
+  var rcBody='<div style="display:flex;gap:8px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid #f0efe9">'+buckets.map(function(b){
+    var xs=rc.filter(function(r){var d=fincDays(r.since);return d!==null&&d>=b[1]&&d<=b[2];});
+    return '<div style="background:#f7f6f1;border-radius:8px;padding:6px 12px;font-size:12px"><span style="color:'+b[3]+';font-weight:800">'+b[0]+'</span>: '+xs.length+' طلب · '+fincN(fincSum(xs,'remaining'))+' ج.م</div>';
+  }).join('')+'</div>';
+  rcBody+=fincTable(['الطلب','العميل','المندوب','اكتمل','الإجمالي','المحصّل','بانتظار التحقق','المتبقي'],rc.slice().sort(function(a,b){return String(a.since).localeCompare(String(b.since));}).map(function(r){
+    return [fincTask(r),fincCust(r),rhEsc(r.salesperson||'—'),rhEsc(fincDate(r.since))+'<div>'+fincAge(r.since)+'</div>',fincN(r.grand),fincN(r.paid),Number(r.pending)?'<span style="color:#854F0B">'+fincN(r.pending)+'</span>':'—','<b style="color:#185FA5">'+fincN(r.remaining)+'</b>'];}));
+  h+=fincSection('rc','📒','مستحقات على العملاء','طلبات مكتملة لم يُحصّل كامل قيمتها (بعد الخصم، والمعتمد فقط). الأقدم أولاً.',rc.length,fincSum(rc,'remaining'),'#185FA5',rcBody);
+
+  h+=fincSection('np','⚠️','مدفوع بدون بنود مسعّرة','على الطلب مدفوعات لكن بنوده بدون أسعار — غالباً البنود ناقصة. افتح الطلب وراجع البنود.',np.length,fincSum(np,'net'),'#854F0B',
+    fincTable(['الطلب','العميل','التاريخ','الحالة','المدفوع'],np.map(function(r){return [fincTask(r),fincCust(r),rhEsc(fincDate(r.date)),rhEsc(FINC_STATUS[r.task_status]||r.task_status),'<b>'+fincN(r.net)+'</b>'];})));
+
+  h+=fincSection('ds','📦','أوامر صرف بانتظار الاعتماد','أوامر صرف قطع غيار أرسلها المخزن للاعتماد.',ds.length,null,'#0F6E56',
+    fincTable(['الأمر','الفني / العميل','النوع','الأصناف','التكلفة','أنشأه','الإجراء'],ds.map(function(r){
+      return ['<b>'+rhEsc(r.dispatch_num||'—')+'</b><div style="font-size:11px;color:#888">'+rhEsc(r.warehouse||'')+'</div>',rhEsc(r.technician_name||'—')+(r.customer_name?'<div style="font-size:11px;color:#888">'+rhEsc(r.customer_name)+(r.task_num?' · '+rhEsc(r.task_num):'')+'</div>':''),
+        rhEsc(r.dispatch_type||'—'),fincN(r.items),fincN(r.cost),rhEsc(r.created_by||'—')+'<div style="font-size:11px;color:#888">'+rhEsc(fincWhen(r.created_at))+'</div><div>'+fincAge(r.created_at)+'</div>',
+        fincBtn('فتح للاعتماد','p','data-id="'+rhEsc(r.id)+'" onclick="openDispatch(this.dataset.id)"')];})));
+
+  h+=fincSection('po','🛒','أوامر شراء بانتظار تأكيد المالية','أوامر شراء مسودة تحتاج تأكيد المالية.',po.length,fincSum(po,'total'),'#0F6E56',
+    fincTable(['الأمر','المورد','التاريخ','الإجمالي','ملاحظات','الإجراء'],po.map(function(r){
+      return ['<b>'+rhEsc(r.po_num||'—')+'</b><div style="font-size:11px;color:#888">'+rhEsc(r.warehouse||'')+'</div>',rhEsc(r.supplier_name||'—'),rhEsc(fincDate(r.date))+'<div>'+fincAge(r.created_at)+'</div>','<b>'+fincN(r.total)+'</b>','<div style="max-width:220px;font-size:12px;color:#666">'+rhEsc(r.notes||'')+'</div>',
+        fincBtn('فتح','p','data-id="'+rhEsc(r.id)+'" onclick="fincOpenPO(this.dataset.id)"')];})));
+  h+='</div>';
+  el.innerHTML=h;
+}
+function fincBadge(D){
+  var b=document.getElementById('finc-badge');if(!b)return;
+  if(!D){b.style.display='none';return;}
+  var n=(D.pending_payments||[]).length+(D.cancel_requests||[]).length+(D.overpaid||[]).length+(D.cancelled_money||[]).length+(D.dispatches||[]).length+(D.purchase_orders||[]).length;
+  b.textContent=n;b.style.display=n?'':'none';
+}
+async function fincRefreshBadge(){
+  if(!fincCan())return;
+  try{var r=await db.rpc('finance_action_center');if(!r.error){FINC=r.data;fincBadge(FINC);}}catch(e){}
+}
+function fincPayReview(id,approve){
+  var row=((FINC&&FINC.pending_payments)||[]).find(function(x){return x.id===id;})||{};
+  var m=cxModal((approve?'اعتماد دفعة':'رفض دفعة')+' — '+(row.task_num||''));
+  m.body.innerHTML='<div style="background:#f7f6f1;border-radius:8px;padding:10px 12px">العميل: <b>'+rhEsc(row.customer_name||'—')+'</b><br>المبلغ: <b>'+fincN(row.amount)+' ج.م</b> — '+rhEsc(row.method||'')+(row.note?'<br>ملاحظة: '+rhEsc(row.note):'')+'</div>'
+    +(approve?'<div style="margin-top:10px">تأكيد أن المبلغ وصل فعلاً؟ سيتم تحديث حالة الدفع على الطلب.</div>'
+      :'<label style="display:block;margin-top:10px;font-weight:700">سبب الرفض <span style="color:#A32D2D">*</span></label><textarea class="cx-reason" rows="3" placeholder="مثال: المبلغ لم يصل للحساب" style="width:100%;box-sizing:border-box;margin-top:4px;padding:8px;border:1px solid #ccc;border-radius:8px;font-family:inherit"></textarea>');
+  var back=cxBtn('رجوع','#fff','#333','#ccc');back.onclick=function(){m.ov.remove();};
+  var ok=cxBtn(approve?'✓ اعتماد':'✕ رفض الدفعة',approve?'#0F6E56':'#A32D2D','#fff');
+  ok.onclick=async function(){
+    if(ok.disabled)return;
+    var note=null;
+    if(!approve){note=(m.box.querySelector('.cx-reason').value||'').trim();if(note.length<3){m.err('اكتب سبب الرفض.');return;}}
+    ok.disabled=true;m.err('');
+    var res=null;try{res=await db.rpc('payment_review',{p_payment_id:id,p_approve:approve,p_note:note});}catch(e){res={error:{message:'انقطع الاتصال — حدّث الصفحة وتأكد.'}};}
+    if(!res||res.error){ok.disabled=false;m.err('لم يتم: '+((res&&res.error&&res.error.message)||''));return;}
+    m.ov.remove();toast(approve?'تم اعتماد الدفعة':'تم رفض الدفعة');loadFinCenter();
+  };
+  m.foot.appendChild(ok);m.foot.appendChild(back);
+}
+function fincRefund(taskId,taskNum,net,amt){
+  openRefundModal(amt||net,{id:taskId,task_num:taskNum,net:net,after:function(){loadFinCenter();}});
+}
+async function fincFinishCancel(taskId,reason){
+  await openTask(taskId);
+  if(CT&&CT.id===taskId)openCancelTask(reason);
+}
+function fincRejectRequest(id){
+  var row=((FINC&&FINC.cancel_requests)||[]).find(function(x){return x.id===id;})||{};
+  var m=cxModal('رفض طلب الإلغاء — '+(row.task_num||''));
+  m.body.innerHTML='<div style="background:#f7f6f1;border-radius:8px;padding:10px 12px">السبب المقدم: <b>'+rhEsc(row.reason||'')+'</b><br>بواسطة: '+rhEsc(row.requested_by_name||'—')+'</div>'
+    +'<label style="display:block;margin-top:10px;font-weight:700">سبب الرفض <span style="color:#A32D2D">*</span></label><textarea class="cx-reason" rows="3" placeholder="مثال: العميل اتفق على استكمال الطلب" style="width:100%;box-sizing:border-box;margin-top:4px;padding:8px;border:1px solid #ccc;border-radius:8px;font-family:inherit"></textarea>';
+  var back=cxBtn('رجوع','#fff','#333','#ccc');back.onclick=function(){m.ov.remove();};
+  var ok=cxBtn('رفض الطلب','#A32D2D','#fff');
+  ok.onclick=async function(){
+    if(ok.disabled)return;
+    var note=(m.box.querySelector('.cx-reason').value||'').trim();if(note.length<3){m.err('اكتب سبب الرفض.');return;}
+    ok.disabled=true;var res=null;try{res=await db.rpc('task_cancel_request_reject',{p_request_id:id,p_note:note});}catch(e){res={error:{message:'انقطع الاتصال'}};}
+    if(!res||res.error){ok.disabled=false;m.err('لم يتم: '+((res&&res.error&&res.error.message)||''));return;}
+    m.ov.remove();toast('تم رفض طلب الإلغاء');loadFinCenter();
+  };
+  m.foot.appendChild(ok);m.foot.appendChild(back);
+}
+function fincOpenPO(id){go('pur',document.getElementById('ni-pur'));setTimeout(function(){openPODetail(id);},400);}
+function openFinCenter(){go('finc',document.getElementById('ni-finc'));}
 
 /* ── CHANGE HISTORY (owner only) — reads public.record_history ── */
 var RH_TABLES={
@@ -11243,8 +11464,8 @@ var RH_TABLES={
   disp:['dispatches','dispatch_items','dispatch_assignments'],
   stock:['inventory','spare_parts']
 };
-var RH_TNAME={tasks:'بيانات المهمة',task_products:'بنود المهمة',payments:'المدفوعات',quotations:'عرض السعر',quotation_items:'بنود عرض السعر',attendance:'الحضور',deductions:'الخصومات',payroll:'بيانات الراتب',payroll_items:'بنود الراتب',leave_usage:'رصيد الإجازات',po_payments:'مدفوعات الموردين',dispatches:'أمر الصرف',dispatch_items:'أصناف أمر الصرف',dispatch_assignments:'توزيع القطع على المهام',inventory:'المخزون',spare_parts:'قطع الغيار'};
-var RH_F={name:'البند',qty:'الكمية',price:'السعر',unit_price:'سعر الوحدة',amount:'المبلغ',method:'طريقة الدفع',note:'ملاحظة',notes:'ملاحظات',status:'الحالة',pay_status:'حالة الدفع',approved:'معتمد',customer_name:'العميل',type:'النوع',kind:'النوع',description:'الوصف',due_date:'تاريخ الاستحقاق',date:'التاريخ',salesperson:'المندوب',technician_name:'الفني',address:'العنوان',from_address:'من عنوان',to_address:'إلى عنوان',branch:'الفرع',time_slot:'الموعد',discount_amount:'الخصم (مبلغ)',discount_percent:'الخصم (%)',discount_note:'سبب الخصم',use_tax:'الضريبة',completion_notes:'ملاحظات الإنهاء',technician_note:'ملاحظة الفني',customer_confirmed:'تأكيد العميل',installation_date:'تاريخ التركيب',installation_tech:'فني التركيب',installation_status:'حالة التركيب',needs_followup:'يحتاج متابعة',followup_done:'تمت المتابعة',followup_notes:'ملاحظات المتابعة',dispatch_approved:'اعتماد الصرف',dispatch_notes:'ملاحظات الصرف',employee_name:'الموظف',check_in:'الحضور',check_out:'الانصراف',ded_type:'نوع الخصم',ded_value:'قيمة الخصم',reason:'السبب',base_salary:'الراتب الأساسي',allowances:'البدلات',social_insurance:'التأمينات',annual_leave:'الإجازات السنوية',item_type:'نوع البند',month:'الشهر',year:'السنة',days_deducted:'أيام مخصومة',entry_date:'التاريخ',part_name:'القطعة',unit:'الوحدة',qty_out:'المنصرف',qty_returned:'المرتجع',cost_per_unit:'تكلفة الوحدة',cost:'التكلفة',task_num:'رقم المهمة',dispatch_num:'رقم الأمر',return_num:'رقم المرتجع',warehouse:'المخزن',dispatch_type:'نوع الصرف',refund_amount:'مبلغ الاسترداد',brand:'الماركة',model:'الموديل',hp:'القدرة',sold:'المباع',low_alert:'حد التنبيه',low_stock_alert:'حد التنبيه',custody_qty:'العهدة',initial_qty:'الكمية الأولية',quote_num:'رقم العرض',inspection_findings:'نتيجة الفحص',repair_desc:'وصف الإصلاح',customer_notes:'ملاحظات للعميل',internal_notes:'ملاحظات داخلية',response:'رد العميل',rejection_reason:'سبب الرفض',validity_date:'صلاحية العرض',cancel_reason:'سبب الإلغاء',cancelled_by:'ألغاه',cancel_stock_returned:'رجوع المنتجات للمخزون',reopen_reason:'سبب إعادة الفتح',reopened_by:'أعاد الفتح'};
+var RH_TNAME={tasks:'بيانات المهمة',task_products:'بنود المهمة',payments:'المدفوعات',quotations:'عرض السعر',quotation_items:'بنود عرض السعر',attendance:'الحضور',deductions:'الخصومات',payroll:'بيانات الراتب',payroll_items:'بنود الراتب',leave_usage:'رصيد الإجازات',po_payments:'مدفوعات الموردين',dispatches:'أمر الصرف',dispatch_items:'أصناف أمر الصرف',dispatch_assignments:'توزيع القطع على المهام',inventory:'المخزون',spare_parts:'قطع الغيار',task_cancel_requests:'طلب الإلغاء'};
+var RH_F={name:'البند',qty:'الكمية',price:'السعر',unit_price:'سعر الوحدة',amount:'المبلغ',method:'طريقة الدفع',note:'ملاحظة',notes:'ملاحظات',status:'الحالة',pay_status:'حالة الدفع',approved:'معتمد',customer_name:'العميل',type:'النوع',kind:'النوع',description:'الوصف',due_date:'تاريخ الاستحقاق',date:'التاريخ',salesperson:'المندوب',technician_name:'الفني',address:'العنوان',from_address:'من عنوان',to_address:'إلى عنوان',branch:'الفرع',time_slot:'الموعد',discount_amount:'الخصم (مبلغ)',discount_percent:'الخصم (%)',discount_note:'سبب الخصم',use_tax:'الضريبة',completion_notes:'ملاحظات الإنهاء',technician_note:'ملاحظة الفني',customer_confirmed:'تأكيد العميل',installation_date:'تاريخ التركيب',installation_tech:'فني التركيب',installation_status:'حالة التركيب',needs_followup:'يحتاج متابعة',followup_done:'تمت المتابعة',followup_notes:'ملاحظات المتابعة',dispatch_approved:'اعتماد الصرف',dispatch_notes:'ملاحظات الصرف',employee_name:'الموظف',check_in:'الحضور',check_out:'الانصراف',ded_type:'نوع الخصم',ded_value:'قيمة الخصم',reason:'السبب',base_salary:'الراتب الأساسي',allowances:'البدلات',social_insurance:'التأمينات',annual_leave:'الإجازات السنوية',item_type:'نوع البند',month:'الشهر',year:'السنة',days_deducted:'أيام مخصومة',entry_date:'التاريخ',part_name:'القطعة',unit:'الوحدة',qty_out:'المنصرف',qty_returned:'المرتجع',cost_per_unit:'تكلفة الوحدة',cost:'التكلفة',task_num:'رقم المهمة',dispatch_num:'رقم الأمر',return_num:'رقم المرتجع',warehouse:'المخزن',dispatch_type:'نوع الصرف',refund_amount:'مبلغ الاسترداد',brand:'الماركة',model:'الموديل',hp:'القدرة',sold:'المباع',low_alert:'حد التنبيه',low_stock_alert:'حد التنبيه',custody_qty:'العهدة',initial_qty:'الكمية الأولية',quote_num:'رقم العرض',inspection_findings:'نتيجة الفحص',repair_desc:'وصف الإصلاح',customer_notes:'ملاحظات للعميل',internal_notes:'ملاحظات داخلية',response:'رد العميل',rejection_reason:'سبب الرفض',validity_date:'صلاحية العرض',cancel_reason:'سبب الإلغاء',cancelled_by:'ألغاه',cancel_stock_returned:'رجوع المنتجات للمخزون',reopen_reason:'سبب إعادة الفتح',reopened_by:'أعاد الفتح',requested_by_name:'طلبه',resolved_by_name:'عالجه',resolve_note:'ملاحظة المعالجة'};
 var RH_V={pending:'قيد الانتظار',in_progress:'جاري التنفيذ',done:'تم',completed:'مكتمل',cancelled:'ملغي',canceled:'ملغي',open:'مفتوح',pending_confirm:'بانتظار الاعتماد',confirmed:'مؤكد',partial:'مسترد جزئياً',returned:'مسترد بالكامل',approved:'موافق عليه',rejected:'مرفوض',draft:'مسودة',sent:'مُرسل',invoiced:'تمت الفوترة',paid:'مدفوع',unpaid:'غير مدفوع',partially_paid:'مدفوع جزئياً',cash:'نقدي',cancel:'ملغي',sales:'بيع',maintenance:'صيانة',installation:'تركيب',sale_install:'بيع وتركيب',relocation:'نقل',inspection:'معاينة',transfer:'تحويل',instapay:'إنستاباي',cheque:'شيك'};
 var RH_ROWSKEY={task_products:function(r){return (r.name||'')+'|'+(r.inventory_id||'');},quotation_items:function(r){return (r.name||'')+'|'+(r.quote_id||'');},attendance:function(r){return r.employee_id||r.employee_name;},dispatch_items:function(r){return r.part_id||r.part_name;},dispatch_assignments:function(r){return (r.dispatch_item_id||r.part_name)+'|'+(r.task_id||'');}};
 var RH_MONEY={price:1,unit_price:1,amount:1,cost:1,cost_per_unit:1,base_salary:1,allowances:1,social_insurance:1,refund_amount:1,discount_amount:1};
