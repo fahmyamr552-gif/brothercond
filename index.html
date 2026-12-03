@@ -469,7 +469,7 @@ td{padding:10px 12px;border-color:#edf1ee;overflow-wrap:anywhere}
 <div class="mn">
 <div class="tb">
   <button class="hamburger" onclick="toggleSidebar()" style="display:none;background:none;border:none;font-size:22px;cursor:pointer;padding:4px 10px;color:#333">&#9776;</button>
-  <div class="tt" id="ptitle">Dashboard</div><span style="font-size:10px;color:#bbb;margin-inline-start:8px">v2026-12-16</span>
+  <div class="tt" id="ptitle">Dashboard</div><span style="font-size:10px;color:#bbb;margin-inline-start:8px">v2026-12-18</span>
   <div style="display:flex;align-items:center;gap:8px"><div class="lang-btns"><button class="lbtn on" onclick="setLang('en',this)">EN</button><button class="lbtn" onclick="setLang('ar',this)">عربي</button></div><div id="tact" style="display:flex;gap:7px"></div></div>
 </div>
 <div class="ct">
@@ -2233,6 +2233,8 @@ async function openEditProds(){
   tbl.appendChild(thead);
   var tbody=document.createElement('tbody');
   tbody.id='ep-tbody';
+  window._epLoadedIds=(CT.prods||[]).map(function(p){return p.id;}).filter(Boolean);
+  window._epTaskId=CT.id;
   CT.prods.forEach(function(p,i){
     var tr=document.createElement('tr');
     tr.id='epr-'+i;
@@ -2241,7 +2243,7 @@ async function openEditProds(){
     var tot=Math.round(p.qty*p.price);
     var bt=useTax?Math.round(p.qty*p.price/1.14):0;
     tr.innerHTML='<td style="padding:4px"><input value="'+p.name.replace(/"/g,"'")+'" id="epn-'+i+'" style="width:100%;font-size:12px;padding:4px;border:1px solid #ccc;border-radius:4px"></td>'+
-      '<td style="padding:4px"><input type="number" value="'+p.qty+'" id="epq-'+i+'" min="0.1" step="0.1" style="width:100%;text-align:center;border:1px solid #ccc;border-radius:4px" oninput="epCalc('+i+')"></td>'+
+      '<td style="padding:4px"><input type="number" value="'+p.qty+'" id="epq-'+i+'" min="1" step="1" style="width:100%;text-align:center;border:1px solid #ccc;border-radius:4px" oninput="epCalc('+i+')"></td>'+
       '<td style="padding:4px"><input type="number" value="'+p.price+'" id="epp-'+i+'" min="0" style="width:100%;border:1px solid #ccc;border-radius:4px" oninput="epCalc('+i+')"></td>'+
       (useTax?'<td id="epbt-'+i+'" style="text-align:right;padding:4px;color:#888">'+bt+'</td>':'')+
       '<td id="ept-'+i+'" style="text-align:right;padding:4px;font-weight:700;color:#1D9E75">'+tot+'</td>'+
@@ -2259,6 +2261,10 @@ async function openEditProds(){
   addBtn.style.cssText='padding:6px 14px;font-size:12px;border:1px solid #1D9E75;border-radius:7px;background:#f0faf5;color:#1D9E75;cursor:pointer;margin-bottom:14px;font-weight:600';
   addBtn.onclick=addEpRow;
   box.appendChild(addBtn);
+  var errBox=document.createElement('div');
+  errBox.id='ep-err';
+  errBox.style.cssText='display:none;background:#FCEBEB;border:1px solid #E24B4A;color:#A32D2D;border-radius:8px;padding:9px 12px;font-size:12.5px;line-height:1.7;margin-bottom:12px;font-weight:600';
+  box.appendChild(errBox);
   var footer=document.createElement('div');
   footer.style.cssText='display:flex;gap:8px;justify-content:flex-end';
   var cancelBtn=document.createElement('button');
@@ -2301,7 +2307,7 @@ async function addEpRow(){
   tr.dataset.invId='';
   tr.style.borderBottom='1px solid #f0f0e8';
   tr.innerHTML='<td style="padding:4px"><input placeholder="'+(isSalesTask?'ابحث واختر الجهاز...':'Product name')+'" id="epn-'+i+'" autocomplete="off" style="width:100%;font-size:12px;padding:4px;border:1px solid #ccc;border-radius:4px"></td>'+
-    '<td style="padding:4px"><input type="number" value="1" id="epq-'+i+'" min="0.1" step="0.1" style="width:100%;text-align:center;border:1px solid #ccc;border-radius:4px" oninput="epCalc('+i+')"></td>'+
+    '<td style="padding:4px"><input type="number" value="1" id="epq-'+i+'" min="1" step="1" style="width:100%;text-align:center;border:1px solid #ccc;border-radius:4px" oninput="epCalc('+i+')"></td>'+
     '<td style="padding:4px"><input type="number" placeholder="0" id="epp-'+i+'" min="0" style="width:100%;border:1px solid #ccc;border-radius:4px" oninput="epCalc('+i+')"></td>'+
     (useTax?'<td id="epbt-'+i+'" style="text-align:right;padding:4px;color:#888">0</td>':'')+
     '<td id="ept-'+i+'" style="text-align:right;padding:4px;font-weight:700;color:#1D9E75">0</td>'+
@@ -2347,25 +2353,53 @@ async function attachEpInvSearch(tr,i){
 
 
 var _savingProds=false;
+function epErr(m){
+  var b=document.getElementById('ep-err');
+  if(b){if(m){b.textContent=m;b.style.display='block';b.scrollIntoView({block:'nearest'});}else{b.textContent='';b.style.display='none';}}
+}
+// Edit products: ONE atomic database call (task_products_replace). Nothing is deleted from the browser.
+// If validation or the save fails for any reason, the task's existing lines stay exactly as they were
+// and this window stays open with what the user typed.
 async function saveEditProds(){
   if(_savingProds)return;
   if(!CT){toast('No task selected',true);return;}
   var tbody=document.getElementById('ep-tbody');
   if(!tbody){toast('Cannot find product table',true);return;}
+  if(window._epTaskId&&window._epTaskId!==CT.id){epErr(LANG==='ar'?'هذه النافذة تخص طلباً آخر. أغلقها وافتح تعديل المنتجات من جديد.':'This window belongs to another task. Close it and open Edit products again.');return;}
+  epErr('');
   const rows=[];
+  var bad=null;
   tbody.querySelectorAll('tr').forEach(function(tr){
     var i=tr.id.replace('epr-','');
     var nameEl=document.getElementById('epn-'+i);
     var qtyEl=document.getElementById('epq-'+i);
     var priceEl=document.getElementById('epp-'+i);
     if(!nameEl)return;
+    if(qtyEl)qtyEl.style.borderColor='#ccc';
+    if(priceEl)priceEl.style.borderColor='#ccc';
     var name=nameEl.value.trim();
-    var qty=parseFloat(qtyEl?qtyEl.value:0)||0;
-    var price=parseFloat(priceEl?priceEl.value:0)||0;
+    if(!name)return;
+    var qRaw=qtyEl?String(qtyEl.value).trim():'';
+    var qty=Number(qRaw);
+    if(qRaw===''||!isFinite(qty)||qty<=0||Math.floor(qty)!==qty||qty>1000000){
+      if(qtyEl)qtyEl.style.borderColor='#E24B4A';
+      if(!bad)bad=(LANG==='ar'
+        ?('الكمية في البند «'+name+'» يجب أن تكون رقماً صحيحاً أكبر من صفر (الكسور مثل 1.5 غير مسموحة). لم يتم تغيير أي شيء.')
+        :('Quantity for "'+name+'" must be a whole number greater than zero (fractions like 1.5 are not allowed). Nothing was changed.'));
+      return;
+    }
+    var pRaw=priceEl?String(priceEl.value).trim():'';
+    var price=pRaw===''?0:Number(pRaw);
+    if(!isFinite(price)){
+      if(priceEl)priceEl.style.borderColor='#E24B4A';
+      if(!bad)bad=(LANG==='ar'?('السعر في البند «'+name+'» غير صحيح. لم يتم تغيير أي شيء.'):('Price for "'+name+'" is not a valid number. Nothing was changed.'));
+      return;
+    }
     var invId=tr.dataset.invId||null;
-    if(name&&qty>0)rows.push({task_id:CT.id,name:name,qty:qty,price:price,inventory_id:invId||null});
+    rows.push({task_id:CT.id,name:name,qty:qty,price:price,inventory_id:invId||null});
   });
-  if(!rows.length){toast('Add at least one product',true);return;}
+  if(bad){epErr(bad);toast(bad,true);return;}
+  if(!rows.length){toast('Add at least one product',true);epErr(LANG==='ar'?'أضف منتجاً واحداً على الأقل.':'Add at least one product.');return;}
   // GUARD: sales-task AC products must be linked to inventory (selected, not typed) so stock deducts.
   if(CT.type==='sales'||CT.type==='sale_install'){
     if(INV&&INV.length){
@@ -2385,47 +2419,39 @@ async function saveEditProds(){
       toast(LANG==='ar'
         ?('⚠️ يجب اختيار الجهاز من قائمة المخزون (لا تكتبه يدوياً): '+_namesE+' — اكتب ثم اختر الجهاز من القائمة المنسدلة')
         :('⚠️ AC products must be selected from the inventory list (not typed): '+_namesE),true);
+      epErr(LANG==='ar'?('يجب اختيار الجهاز من قائمة المخزون: '+_namesE):('Select the AC product from the inventory list: '+_namesE));
       return;
     }
   }
   _savingProds=true;
   var saveB=document.getElementById('ep-save-btn');
+  var saveTxt=saveB?saveB.textContent:'';
   if(saveB){saveB.disabled=true;saveB.textContent='Saving...';}
-  document.querySelectorAll('.ep-modal').forEach(function(e){e.remove();});
-
-  // Step 1: Restore OLD inventory quantities
-  var isSalesTask=(CT.type==='sales'||CT.type==='sale_install');
-  if(isSalesTask){
-    var{data:oldProds}=await db.from('task_products').select('inventory_id,qty').eq('task_id',CT.id);
-    for(var i=0;i<(oldProds||[]).length;i++){
-      var op=oldProds[i];
-      if(!op.inventory_id)continue;
-      var{data:invRow}=await db.from('inventory').select('qty').eq('id',op.inventory_id).single();
-      if(invRow)await db.from('inventory').update({qty:(invRow.qty||0)+op.qty}).eq('id',op.inventory_id);
-    }
-  }
-
-  // Step 2: Delete old products
-  var{error:de}=await db.from('task_products').delete().eq('task_id',CT.id);
-  if(de){_savingProds=false;toast('Error deleting: '+de.message,true);return;}
-
-  // Step 3: Insert new products
-  var{error:ie}=await db.from('task_products').insert(rows);
-  if(ie){_savingProds=false;toast('Error saving: '+ie.message,true);return;}
-
-  // Step 4: Deduct NEW inventory quantities
-  if(isSalesTask){
-    for(var j=0;j<rows.length;j++){
-      var nr=rows[j];
-      if(!nr.inventory_id)continue;
-      var{data:invRow2}=await db.from('inventory').select('qty').eq('id',nr.inventory_id).single();
-      if(invRow2)await db.from('inventory').update({qty:(invRow2.qty||0)-nr.qty}).eq('id',nr.inventory_id);
-    }
-  }
-
+  var taskId=CT.id;
+  var res=null,netErr=null;
+  try{
+    res=await db.rpc('task_products_replace',{
+      p_task_id:taskId,
+      p_lines:rows.map(function(r){return {name:r.name,qty:r.qty,price:r.price,inventory_id:r.inventory_id};}),
+      p_expected_ids:window._epLoadedIds||[]
+    });
+  }catch(ex){netErr=ex;}
   _savingProds=false;
+  if(saveB){saveB.disabled=false;saveB.textContent=saveTxt||'Save changes';}
+  if(netErr||!res||res.error){
+    var raw=netErr?String(netErr.message||netErr):((res&&res.error&&res.error.message)||'');
+    var isNet=!!netErr||/failed to fetch|networkerror|load failed|timeout/i.test(raw);
+    var msg=isNet
+      ?(LANG==='ar'
+        ?'انقطع الاتصال أثناء الحفظ. البنود إمّا حُفظت كاملة أو بقيت كما كانت — لا يوجد حفظ جزئي. أعد فتح الطلب للتأكد قبل المحاولة مرة أخرى.'
+        :'Connection lost while saving. The lines were either saved completely or left exactly as they were — never partially. Reopen the task to check before trying again.')
+      :(LANG==='ar'?'لم يتم الحفظ: ':'Not saved: ')+(raw||'unknown error');
+    epErr(msg);toast(msg,true);
+    return;
+  }
+  document.querySelectorAll('.ep-modal').forEach(function(e){e.remove();});
   toast(t('productssaved'));
-  openTask(CT.id);
+  if(CT&&CT.id===taskId)openTask(taskId);
 }
 
 function dtab(n,btn){
@@ -11011,9 +11037,19 @@ async function loadAttSheet(){
     +'</div>'
     +'<div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap"><span style="font-size:12px;color:#888;align-self:center">سريع:</span><button onclick="setAllAtt(\'حاضر\')" style="padding:6px 12px;border:1px solid #ddd;background:#fff;border-radius:7px;font-size:11px;cursor:pointer">الكل حاضر</button><button onclick="setAllAtt(\'غائب\')" style="padding:6px 12px;border:1px solid #ddd;background:#fff;border-radius:7px;font-size:11px;cursor:pointer">الكل غائب</button></div>'
     +'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:600px"><thead><tr style="background:#f7f6f1"><th style="padding:9px 10px;text-align:right;font-size:12px;color:#666">الموظف</th><th style="padding:9px 10px;text-align:right;font-size:12px;color:#666">الوظيفة</th><th style="padding:9px 10px;text-align:right;font-size:12px;color:#666">الحالة</th><th style="padding:9px 10px;text-align:right;font-size:12px;color:#666">حضور</th><th style="padding:9px 10px;text-align:right;font-size:12px;color:#666">انصراف</th><th style="padding:9px 10px;text-align:right;font-size:12px;color:#666">ملاحظات</th></tr></thead><tbody id="att-sheet-body">'+rows+'</tbody></table></div>'
-    +'<div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">'+(dayLocked?'<div style="background:#FCEBEB;color:#A32D2D;border-radius:8px;padding:11px 20px;font-size:13px;font-weight:700">🔒 مقفول</div><button onclick="unlockAttSheet()" style="background:#EF9F27;color:#fff;border:none;border-radius:8px;padding:11px 20px;font-size:13px;font-weight:700;cursor:pointer">🔓 فتح للتعديل</button>':'<button onclick="saveAttSheet()" style="background:#0F6E56;color:#fff;border:none;border-radius:8px;padding:11px 28px;font-size:14px;font-weight:700;cursor:pointer">💾 حفظ وقفل اليوم</button>')+'<button onclick="printAttDaily()" style="background:#185FA5;color:#fff;border:none;border-radius:8px;padding:11px 24px;font-size:13px;font-weight:700;cursor:pointer">🖨 طباعة</button></div>'
+    +'<div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">'+(dayLocked?'<div style="background:#FCEBEB;color:#A32D2D;border-radius:8px;padding:11px 20px;font-size:13px;font-weight:700">🔒 مقفول</div><button onclick="unlockAttSheet()" style="background:#EF9F27;color:#fff;border:none;border-radius:8px;padding:11px 20px;font-size:13px;font-weight:700;cursor:pointer">🔓 فتح للتعديل</button>':'<button id="att-save-btn" onclick="saveAttSheet()" style="background:#0F6E56;color:#fff;border:none;border-radius:8px;padding:11px 28px;font-size:14px;font-weight:700;cursor:pointer">💾 حفظ وقفل يوم '+today+'</button>')+'<button onclick="printAttDaily()" style="background:#185FA5;color:#fff;border:none;border-radius:8px;padding:11px 24px;font-size:13px;font-weight:700;cursor:pointer">🖨 طباعة</button></div>'
+    +'<div id="att-msg" style="display:none;margin-top:12px;border-radius:8px;padding:10px 14px;font-size:13px;font-weight:700;line-height:1.7"></div>'
   +'</div>';
   c.innerHTML=html;
+  window._attSheetDate=today;
+  if(window._attFlash&&window._attFlash.date===today){attMsg(window._attFlash.msg,false);}
+  window._attFlash=null;
+}
+function attMsg(m,isErr){
+  var b=document.getElementById('att-msg');if(!b)return;
+  if(!m){b.style.display='none';b.textContent='';return;}
+  b.textContent=m;b.style.display='block';
+  b.style.background=isErr?'#FCEBEB':'#EAF3DE';b.style.color=isErr?'#A32D2D':'#0F6E56';b.style.border='1px solid '+(isErr?'#E24B4A':'#97C459');
 }
 
 function setAllAtt(status){
@@ -11023,28 +11059,49 @@ function setAllAtt(status){
   });
 }
 
+var _savingAtt=false;
+// Daily attendance: ONE atomic database call (attendance_save_day). Nothing is deleted from the browser.
+// If the save fails for any reason, the day's existing sheet stays exactly as it was.
 async function saveAttSheet(){
+  if(_savingAtt)return;
   var _attDailyUsers=['heba'];
   if(!CU||(CU.role!=='owner'&&!roleEq('admin')&&!_attDailyUsers.includes(CU.username))){toast('غير مسموح',true);return;}
   var date=window._attDate;
+  if(!date||window._attSheetDate!==date){attMsg('الكشف المعروض لا يطابق التاريخ المختار. جاري إعادة التحميل — راجع الكشف ثم احفظ. لم يتم تغيير أي شيء.',true);loadAttSheet();return;}
   var rows=document.querySelectorAll('#att-sheet-body tr');
-  toast('جاري الحفظ...');
-  // Delete existing for that day, then re-insert
-  await db.from('attendance').delete().eq('date',date);
-  var toInsert=[];
+  var toSave=[];
   rows.forEach(function(tr){
     var eid=tr.dataset.eid;var ename=tr.dataset.ename;
+    if(!eid)return;
     var status=tr.querySelector('.att-status').value;
     var ci=tr.querySelector('.att-in').value;
     var co=tr.querySelector('.att-out').value;
     var note=tr.querySelector('.att-note').value.trim();
-    toInsert.push({employee_id:eid,employee_name:ename,date:date,status:status,check_in:ci||null,check_out:co||null,notes:note||null,locked:true,created_by:CU.full_name||CU.username});
+    toSave.push({employee_id:eid,employee_name:ename,status:status,check_in:ci||null,check_out:co||null,notes:note||null});
   });
-  if(toInsert.length){
-    var{error}=await db.from('attendance').insert(toInsert);
-    if(error){toast('خطأ: '+error.message,true);return;}
+  if(!toSave.length){var em='الكشف فارغ — لا يوجد موظفون في الصفحة. أعد تحميل الصفحة ثم حاول مرة أخرى. لم يتم تغيير كشف '+date+'.';attMsg(em,true);toast(em,true);return;}
+  _savingAtt=true;
+  var btn=document.getElementById('att-save-btn');var btnTxt=btn?btn.textContent:'';
+  if(btn){btn.disabled=true;btn.style.opacity='.6';btn.textContent='جاري الحفظ...';}
+  attMsg('',false);
+  var res=null,netErr=null;
+  try{res=await db.rpc('attendance_save_day',{p_date:date,p_rows:toSave});}catch(ex){netErr=ex;}
+  _savingAtt=false;
+  if(netErr||!res||res.error){
+    if(btn){btn.disabled=false;btn.style.opacity='';btn.textContent=btnTxt;}
+    var raw=netErr?String(netErr.message||netErr):((res&&res.error&&res.error.message)||'');
+    var isNet=!!netErr||/failed to fetch|networkerror|load failed|timeout/i.test(raw);
+    var msg=isNet
+      ?('انقطع الاتصال أثناء حفظ كشف '+date+'. الكشف إمّا حُفظ كاملاً أو بقي كما كان — لا يوجد حفظ جزئي. أعد تحميل اليوم للتأكد قبل المحاولة مرة أخرى.')
+      :('لم يتم الحفظ: '+(raw||'خطأ غير معروف'));
+    attMsg(msg,true);toast(msg,true);
+    return;
   }
-  toast('تم حفظ كشف '+date);
+  var n=(res.data&&res.data.count)||toSave.length;
+  var ok='✓ تم حفظ وقفل كشف يوم '+date+' — '+n+' موظف';
+  toast(ok);
+  window._attFlash={date:date,msg:ok};
+  if(window._attDate===date)loadAttSheet();
 }
 
 async function unlockAttSheet(){
