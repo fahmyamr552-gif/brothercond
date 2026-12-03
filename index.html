@@ -471,7 +471,7 @@ td{padding:10px 12px;border-color:#edf1ee;overflow-wrap:anywhere}
 <div class="mn">
 <div class="tb">
   <button class="hamburger" onclick="toggleSidebar()" style="display:none;background:none;border:none;font-size:22px;cursor:pointer;padding:4px 10px;color:#333">&#9776;</button>
-  <div class="tt" id="ptitle">Dashboard</div><span style="font-size:10px;color:#bbb;margin-inline-start:8px">v2026-12-23</span>
+  <div class="tt" id="ptitle">Dashboard</div><span style="font-size:10px;color:#bbb;margin-inline-start:8px">v2026-12-24</span>
   <div style="display:flex;align-items:center;gap:8px"><div class="lang-btns"><button class="lbtn on" onclick="setLang('en',this)">EN</button><button class="lbtn" onclick="setLang('ar',this)">عربي</button></div><div id="tact" style="display:flex;gap:7px"></div></div>
 </div>
 <div class="ct">
@@ -1343,6 +1343,48 @@ td{padding:10px 12px;border-color:#edf1ee;overflow-wrap:anywhere}
 </div>
 </div>
 
+<style>.bc-busy{opacity:.55!important;cursor:progress!important}</style>
+<script>
+/* ── DOUBLE-CLICK GUARD (whole app) ──
+   Every button/link click is checked here before its own handler runs.
+   • The same button cannot fire twice within 0.3 s (stops double clicks).
+   • If the click started a database request, that button stays locked (faded) until the
+     network has been quiet for 0.5 s — so a slow save can never be sent twice.
+   • Buttons that don't touch the database unlock after 0.3 s (tabs, +/- etc. keep working).
+   • Safety cap: a lock never lasts more than 30 s.  Opt-out: add data-multiclick to an element. */
+(function(){
+  if(window.__bcClickGuard)return;window.__bcClickGuard=true;
+  var nf=window.fetch,inflight=0,started=0,lastEnd=0;
+  if(nf){window.fetch=function(){
+    inflight++;started++;var p;
+    try{p=nf.apply(this,arguments);}catch(e){inflight--;lastEnd=Date.now();throw e;}
+    return p.then(function(r){inflight--;lastEnd=Date.now();return r;},function(e){inflight--;lastEnd=Date.now();throw e;});
+  };}
+  var SEL='button,input[type=button],input[type=submit],.btn,.ni,.ss,[role=button],[onclick],a[href]';
+  var SKIP='input[type=checkbox],input[type=radio],input[type=text],input[type=number],input[type=date],input[type=time],input[type=search],input[type=file],select,textarea,label';
+  var busy=new WeakMap();
+  function pick(e){
+    var t=e.target&&e.target.closest?e.target.closest(SEL):null;
+    if(!t||t.matches(SKIP)||t.closest('[data-multiclick]'))return null;
+    return t;
+  }
+  function release(t){busy.delete(t);t.classList.remove('bc-busy');}
+  document.addEventListener('click',function(e){
+    var t=pick(e);if(!t)return;
+    if(busy.has(t)){e.stopImmediatePropagation();e.preventDefault();return;}
+    var s0=started,t0=Date.now();busy.set(t,1);
+    setTimeout(function(){
+      if(started===s0){release(t);return;}
+      t.classList.add('bc-busy');
+      (function wait(){
+        var now=Date.now();
+        if(now-t0>30000||(inflight===0&&now-lastEnd>=500)){release(t);return;}
+        setTimeout(wait,150);
+      })();
+    },300);
+  },true);
+})();
+</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
