@@ -469,7 +469,7 @@ td{padding:10px 12px;border-color:#edf1ee;overflow-wrap:anywhere}
 <div class="mn">
 <div class="tb">
   <button class="hamburger" onclick="toggleSidebar()" style="display:none;background:none;border:none;font-size:22px;cursor:pointer;padding:4px 10px;color:#333">&#9776;</button>
-  <div class="tt" id="ptitle">Dashboard</div><span style="font-size:10px;color:#bbb;margin-inline-start:8px">v2026-12-18</span>
+  <div class="tt" id="ptitle">Dashboard</div><span style="font-size:10px;color:#bbb;margin-inline-start:8px">v2026-12-19</span>
   <div style="display:flex;align-items:center;gap:8px"><div class="lang-btns"><button class="lbtn on" onclick="setLang('en',this)">EN</button><button class="lbtn" onclick="setLang('ar',this)">عربي</button></div><div id="tact" style="display:flex;gap:7px"></div></div>
 </div>
 <div class="ct">
@@ -2243,7 +2243,7 @@ async function openEditProds(){
     var tot=Math.round(p.qty*p.price);
     var bt=useTax?Math.round(p.qty*p.price/1.14):0;
     tr.innerHTML='<td style="padding:4px"><input value="'+p.name.replace(/"/g,"'")+'" id="epn-'+i+'" style="width:100%;font-size:12px;padding:4px;border:1px solid #ccc;border-radius:4px"></td>'+
-      '<td style="padding:4px"><input type="number" value="'+p.qty+'" id="epq-'+i+'" min="1" step="1" style="width:100%;text-align:center;border:1px solid #ccc;border-radius:4px" oninput="epCalc('+i+')"></td>'+
+      '<td style="padding:4px"><input type="number" value="'+p.qty+'" id="epq-'+i+'" min="0.001" step="any" style="width:100%;text-align:center;border:1px solid #ccc;border-radius:4px" oninput="epCalc('+i+')"></td>'+
       '<td style="padding:4px"><input type="number" value="'+p.price+'" id="epp-'+i+'" min="0" style="width:100%;border:1px solid #ccc;border-radius:4px" oninput="epCalc('+i+')"></td>'+
       (useTax?'<td id="epbt-'+i+'" style="text-align:right;padding:4px;color:#888">'+bt+'</td>':'')+
       '<td id="ept-'+i+'" style="text-align:right;padding:4px;font-weight:700;color:#1D9E75">'+tot+'</td>'+
@@ -2307,7 +2307,7 @@ async function addEpRow(){
   tr.dataset.invId='';
   tr.style.borderBottom='1px solid #f0f0e8';
   tr.innerHTML='<td style="padding:4px"><input placeholder="'+(isSalesTask?'ابحث واختر الجهاز...':'Product name')+'" id="epn-'+i+'" autocomplete="off" style="width:100%;font-size:12px;padding:4px;border:1px solid #ccc;border-radius:4px"></td>'+
-    '<td style="padding:4px"><input type="number" value="1" id="epq-'+i+'" min="1" step="1" style="width:100%;text-align:center;border:1px solid #ccc;border-radius:4px" oninput="epCalc('+i+')"></td>'+
+    '<td style="padding:4px"><input type="number" value="1" id="epq-'+i+'" min="0.001" step="any" style="width:100%;text-align:center;border:1px solid #ccc;border-radius:4px" oninput="epCalc('+i+')"></td>'+
     '<td style="padding:4px"><input type="number" placeholder="0" id="epp-'+i+'" min="0" style="width:100%;border:1px solid #ccc;border-radius:4px" oninput="epCalc('+i+')"></td>'+
     (useTax?'<td id="epbt-'+i+'" style="text-align:right;padding:4px;color:#888">0</td>':'')+
     '<td id="ept-'+i+'" style="text-align:right;padding:4px;font-weight:700;color:#1D9E75">0</td>'+
@@ -2381,11 +2381,28 @@ async function saveEditProds(){
     if(!name)return;
     var qRaw=qtyEl?String(qtyEl.value).trim():'';
     var qty=Number(qRaw);
-    if(qRaw===''||!isFinite(qty)||qty<=0||Math.floor(qty)!==qty||qty>1000000){
+    var invIdQ=tr.dataset.invId||null;
+    var stockLine=!!invIdQ&&(CT.type==='sales'||CT.type==='sale_install');
+    if(qRaw===''||!isFinite(qty)||qty<=0||qty>1000000){
       if(qtyEl)qtyEl.style.borderColor='#E24B4A';
       if(!bad)bad=(LANG==='ar'
-        ?('الكمية في البند «'+name+'» يجب أن تكون رقماً صحيحاً أكبر من صفر (الكسور مثل 1.5 غير مسموحة). لم يتم تغيير أي شيء.')
-        :('Quantity for "'+name+'" must be a whole number greater than zero (fractions like 1.5 are not allowed). Nothing was changed.'));
+        ?('الكمية في البند «'+name+'» يجب أن تكون رقماً أكبر من صفر. لم يتم تغيير أي شيء.')
+        :('Quantity for "'+name+'" must be a number greater than zero. Nothing was changed.'));
+      return;
+    }
+    if(Math.abs(qty*1000-Math.round(qty*1000))>1e-6){
+      if(qtyEl)qtyEl.style.borderColor='#E24B4A';
+      if(!bad)bad=(LANG==='ar'
+        ?('الكمية في البند «'+name+'» تقبل حتى 3 أرقام عشرية فقط. لم يتم تغيير أي شيء.')
+        :('Quantity for "'+name+'" can have at most 3 decimal places. Nothing was changed.'));
+      return;
+    }
+    qty=Math.round(qty*1000)/1000;
+    if(stockLine&&Math.floor(qty)!==qty){
+      if(qtyEl)qtyEl.style.borderColor='#E24B4A';
+      if(!bad)bad=(LANG==='ar'
+        ?('«'+name+'» جهاز من المخزون، وكميته يجب أن تكون رقماً صحيحاً (بدون كسور). لم يتم تغيير أي شيء.')
+        :('"'+name+'" is a stock item, so its quantity must be a whole number. Nothing was changed.'));
       return;
     }
     var pRaw=priceEl?String(priceEl.value).trim():'';
@@ -8338,6 +8355,10 @@ async function saveTask(){
   var taskDate=document.getElementById('ntdate')?.value||'';
   if(!taskDate){toast('Task date is required',true);return;}
   if(!taskRows.length){toast('Add at least one product/service',true);return;}
+  taskRows.forEach(function(r){r.qty=Math.round(r.qty*1000)/1000;});
+  var _fracStock=taskRows.filter(function(r){return (r.pid||r.bundleId)&&Math.floor(r.qty)!==r.qty;});
+  if(_fracStock.length){toast(LANG==='ar'?('الكمية يجب أن تكون رقماً صحيحاً لأجهزة المخزون: '+_fracStock.map(function(r){return r.name;}).join('، ')):('Stock items need a whole-number quantity: '+_fracStock.map(function(r){return r.name;}).join(', ')),true);return;}
+  if(taskRows.some(function(r){return !(r.qty>0);})){toast(LANG==='ar'?'الكمية يجب أن تكون أكبر من صفر':'Quantity must be greater than zero',true);return;}
   var hasValidRow=taskRows.some(function(r){return r.qty>0;});
   if(!hasValidRow){toast('Add at least one product/service with quantity',true);return;}
   // GUARD: for sales tasks, every AC product row must be linked to inventory (has pid).
@@ -11169,7 +11190,7 @@ async function loadAttReport(){
   var c=document.getElementById('att-content');
   if(!c)return;
   // Finance can only view the monthly report during days 3–10 (payroll is on the 5th)
-  if(CU&&roleEq('finance')){
+  if(CU&&CU.role==='finance'){
     var today=new Date().getDate();
     if(today<3||today>10){
       c.innerHTML='<div class="cd" style="padding:40px;text-align:center">'
