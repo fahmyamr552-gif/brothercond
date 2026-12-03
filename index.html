@@ -448,6 +448,7 @@ td{padding:10px 12px;border-color:#edf1ee;overflow-wrap:anywhere}
     <div class="ni" id="ni-ded" onclick="openDeductions()">&#9632; <span data-t="navded">الخصومات</span></div>
     <div class="ni" id="ni-pay" onclick="openPayroll()">&#9632; <span data-t="navpay">الرواتب</span></div>
     <div class="ni" id="ni-att" onclick="openAttendance()">&#9632; <span data-t="navatt">الحضور</span></div>
+    <div class="ni" id="ni-hist" onclick="openHistory({})">&#9632; <span>سجل التغييرات</span></div>
     <div class="ni" id="ni-inv" onclick="go('inv',this)">&#9632; <span data-t="inventory">Inventory</span></div>
     <div class="ni" id="ni-pur" onclick="go('pur',this)">&#9632; <span data-t="purchases">Purchases</span></div>
     <div class="ni" id="ni-fin" onclick="go('fin',this)">&#9632; <span data-t="finance">Finance</span></div>
@@ -469,7 +470,7 @@ td{padding:10px 12px;border-color:#edf1ee;overflow-wrap:anywhere}
 <div class="mn">
 <div class="tb">
   <button class="hamburger" onclick="toggleSidebar()" style="display:none;background:none;border:none;font-size:22px;cursor:pointer;padding:4px 10px;color:#333">&#9776;</button>
-  <div class="tt" id="ptitle">Dashboard</div><span style="font-size:10px;color:#bbb;margin-inline-start:8px">v2026-12-19</span>
+  <div class="tt" id="ptitle">Dashboard</div><span style="font-size:10px;color:#bbb;margin-inline-start:8px">v2026-12-20</span>
   <div style="display:flex;align-items:center;gap:8px"><div class="lang-btns"><button class="lbtn on" onclick="setLang('en',this)">EN</button><button class="lbtn" onclick="setLang('ar',this)">عربي</button></div><div id="tact" style="display:flex;gap:7px"></div></div>
 </div>
 <div class="ct">
@@ -958,6 +959,22 @@ td{padding:10px 12px;border-color:#edf1ee;overflow-wrap:anywhere}
 
 <div class="pg" id="pg-att">
   <div id="att-body" style="max-width:100%"></div>
+</div>
+
+<!-- CHANGE HISTORY (owner only) -->
+<div class="pg" id="pg-hist">
+  <div style="max-width:980px;margin:0 auto">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px">
+      <label style="font-size:12px;color:#666">النوع<br><select id="hist-scope" style="padding:7px 10px;border:1px solid #ccc;border-radius:6px;min-width:170px;font-size:13px"><option value="all">الكل</option><option value="tasks">المهام والبنود والمدفوعات</option><option value="att">الحضور</option><option value="fin">المالية والرواتب والخصومات</option><option value="disp">أوامر الصرف</option><option value="stock">المخزون وقطع الغيار</option></select></label>
+      <label style="font-size:12px;color:#666">رقم المهمة<br><input id="hist-task" placeholder="مثال 00641" style="padding:7px 10px;border:1px solid #ccc;border-radius:6px;width:130px;font-size:13px"></label>
+      <label style="font-size:12px;color:#666">التاريخ<br><input type="date" id="hist-date" style="padding:7px 10px;border:1px solid #ccc;border-radius:6px;font-size:13px"></label>
+      <button class="btn bs bp" onclick="histSearch()">بحث</button>
+      <button class="btn bs" onclick="histClear()">مسح</button>
+    </div>
+    <div id="hist-note" style="font-size:12px;color:#888;margin-bottom:10px"></div>
+    <div id="hist-list"></div>
+    <div style="text-align:center;margin-top:10px"><button id="hist-more" class="btn bs" style="display:none" onclick="histMore()">عرض المزيد</button></div>
+  </div>
 </div>
 
 <!-- INVENTORY -->
@@ -1579,6 +1596,8 @@ function applyRole(){
   // Attendance: owner/admin/finance, plus specific users granted access by username
   var ATT_USERS=['heba'];
   if(attNav)attNav.style.display=(CU&&(CU.role==='owner'||roleEq('admin')||roleEq('finance')||ATT_USERS.includes(CU.username)))?'':'none';
+  var histNav=document.getElementById('ni-hist');
+  if(histNav)histNav.style.display=(CU&&CU.role==='owner')?'':'none';
   var bkNav=document.getElementById('ni-bk');
   if(bkNav)bkNav.style.display=(CU&&roleIn(['owner','admin','salesperson','sales_feedback','inventory_manager']))?'':'none';
   var ctNav=document.getElementById('ni-ct');
@@ -1631,13 +1650,15 @@ function go(pg,el){
   const pge=document.getElementById('pg-'+pg);
   if(pge)pge.classList.add('on');
   if(el)el.classList.add('on');
-  const titlesMap={dash:'dashboard',tasks:'tasks',inv:'inventory','np':'addproduct',pur:'purchases','npo':'newpo',fin:'finance',cust:'customers','cd':'customer',sup:'suppliers','sd':'supplier',usr:'users',disp:'dispatches','nt':'newtask','td':'tasks',plan:'خطة يومية',fb:'آراء العملاء',fu:'الاستكمالات',appr:'الموافقات',ds:'أوامر الصرف',rep:'التقرير اليومي',ded:'الخصومات',mydash:'لوحتي',pay:'الرواتب',att:'الحضور',ct:'عقود الصيانة',bk:'طلبات الحجز',pl:'قائمة الأسعار',cases:'الشكاوى'};
+  const titlesMap={hist:'سجل التغييرات',dash:'dashboard',tasks:'tasks',inv:'inventory','np':'addproduct',pur:'purchases','npo':'newpo',fin:'finance',cust:'customers','cd':'customer',sup:'suppliers','sd':'supplier',usr:'users',disp:'dispatches','nt':'newtask','td':'tasks',plan:'خطة يومية',fb:'آراء العملاء',fu:'الاستكمالات',appr:'الموافقات',ds:'أوامر الصرف',rep:'التقرير اليومي',ded:'الخصومات',mydash:'لوحتي',pay:'الرواتب',att:'الحضور',ct:'عقود الصيانة',bk:'طلبات الحجز',pl:'قائمة الأسعار',cases:'الشكاوى'};
   const titles={}; Object.entries(titlesMap).forEach(([k,v])=>titles[k]=t(v));
   document.getElementById('ptitle').textContent=titles[pg]||pg;
   const ta=document.getElementById('tact');ta.innerHTML='';
   const btnKeys={tasks:'newtask',inv:'addproduct',pur:'newpo',cust:'addcustomer',sup:'addsupplier'};
   const btnFns={tasks:function(){openNT();},inv:function(){openAddInvModal()},pur:function(){openNewPO();},cust:function(){openAC();},sup:function(){openAS();}};
   if(btnKeys[pg]&&!(pg==='inv'&&invViewOnly())){const b=document.createElement('button');b.className='btn bs bp';b.textContent='+ '+t(btnKeys[pg]);b._tkey=btnKeys[pg];b.onclick=btnFns[pg];ta.appendChild(b);}
+  if(CU&&CU.role==='owner'&&pg==='td'){const hb=document.createElement('button');hb.className='btn bs';hb.textContent='سجل التغييرات';hb.onclick=function(){openHistory({taskNum:(CT&&CT.task_num)||''});};ta.appendChild(hb);}
+  if(CU&&CU.role==='owner'&&pg==='att'){const hb=document.createElement('button');hb.className='btn bs';hb.textContent='سجل الحضور';hb.onclick=function(){openHistory({scope:'att',date:window._attDate||window._attSheetDate||''});};ta.appendChild(hb);}
   if(pg==='dash'){if(CU&&CU.role==='owner'){loadDash();}else{go('mydash',document.getElementById('ni-dash'));}}
   if(pg==='mydash')loadRoleDashboard();
   if(pg==='tasks')loadTasks();
@@ -11007,6 +11028,107 @@ async function openAttendance(){
   window._attTab='sheet';
   renderAttShell();
 }
+/* ── CHANGE HISTORY (owner only; reads app_private.audit_log through audit_history) ── */
+var HIST_TABLES={
+  tasks:['tasks','task_products','quotations','quotation_items','payments'],
+  att:['attendance'],
+  fin:['payments','po_payments','payroll','payroll_items','deductions','leave_usage'],
+  disp:['dispatches','dispatch_items','dispatch_assignments'],
+  stock:['inventory','spare_parts']
+};
+var HIST_NAMES={tasks:'المهام',task_products:'بنود المهمة',quotations:'عروض الأسعار',quotation_items:'بنود عرض السعر',payments:'مدفوعات العملاء',attendance:'الحضور',po_payments:'مدفوعات الموردين',payroll:'الرواتب',payroll_items:'بنود الرواتب',deductions:'الخصومات',leave_usage:'الإجازات',dispatches:'أوامر الصرف',dispatch_items:'بنود الصرف',dispatch_assignments:'تكليفات الصرف',inventory:'المخزون',spare_parts:'قطع الغيار'};
+var HIST_OPS={INSERT:'إضافة',UPDATE:'تعديل',DELETE:'حذف'};
+var HIST_KEYS=['task_num','name','customer_name','employee_name','status','qty','price','amount','total','cost','date','ref_date','check_in','check_out','notes'];
+var HIST_SKIP=['id','created_at','updated_at','created_by','task_id','parent_id','bundle_id','inventory_id','txid','at'];
+var HIST_PAGE=50;
+var HIST_STATE={before:null,rows:[]};
+
+function histEsc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function histVal(v){if(v===null||v===undefined||v==='')return '—';if(typeof v==='object')return JSON.stringify(v);return String(v);}
+function histSummary(o){
+  if(!o)return '';
+  var parts=[];
+  HIST_KEYS.forEach(function(k){if(o[k]!==undefined&&o[k]!==null&&o[k]!=='')parts.push(k+': '+histVal(o[k]));});
+  return parts.join(' · ');
+}
+function histChanges(a,b){
+  a=a||{};b=b||{};
+  var keys={};
+  Object.keys(a).forEach(function(k){keys[k]=1;});
+  Object.keys(b).forEach(function(k){keys[k]=1;});
+  var out=[];
+  Object.keys(keys).forEach(function(k){
+    if(HIST_SKIP.indexOf(k)>=0)return;
+    if(JSON.stringify(a[k])!==JSON.stringify(b[k]))out.push(k+': '+histVal(a[k])+' → '+histVal(b[k]));
+  });
+  return out;
+}
+function histRow(r){
+  var when='';
+  try{when=new Date(r.at).toLocaleString('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'medium',timeStyle:'short'});}catch(e){when=String(r.at||'');}
+  var detail=r.op==='UPDATE'?histChanges(r.old_row,r.new_row).join(' · '):histSummary(r.op==='DELETE'?r.old_row:r.new_row);
+  var color=r.op==='DELETE'?'#A32D2D':(r.op==='INSERT'?'#0F6E56':'#854F0B');
+  return '<div style="border:1px solid #e0ddd8;border-radius:8px;padding:10px 12px;margin-bottom:8px;background:#fff">'
+    +'<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12px;color:#666">'
+      +'<span style="color:'+color+';font-weight:700">'+histEsc(HIST_OPS[r.op]||r.op)+'</span>'
+      +'<span>'+histEsc(HIST_NAMES[r.table_name]||r.table_name)+'</span>'
+      +(r.ref_date?'<span>يوم '+histEsc(r.ref_date)+'</span>':'')
+      +'<span style="margin-inline-start:auto">'+histEsc(when)+'</span>'
+      +'<span>بواسطة: '+histEsc(r.user_name||'—')+'</span>'
+    +'</div>'
+    +'<div style="font-size:13px;margin-top:6px;word-break:break-word">'+histEsc(detail||'—')+'</div>'
+  +'</div>';
+}
+function openHistory(opts){
+  opts=opts||{};
+  if(!(CU&&CU.role==='owner')){toast('سجل التغييرات للمالك فقط',true);return;}
+  go('hist',document.getElementById('ni-hist'));
+  document.getElementById('hist-scope').value=opts.scope||'all';
+  document.getElementById('hist-task').value=opts.taskNum||'';
+  document.getElementById('hist-date').value=opts.date||'';
+  histFetch(true);
+}
+function histSearch(){histFetch(true);}
+function histMore(){histFetch(false);}
+function histClear(){
+  document.getElementById('hist-scope').value='all';
+  document.getElementById('hist-task').value='';
+  document.getElementById('hist-date').value='';
+  histFetch(true);
+}
+async function histFetch(reset){
+  var sc=document.getElementById('hist-scope').value||'all';
+  var taskVal=(document.getElementById('hist-task').value||'').trim();
+  var date=document.getElementById('hist-date').value||null;
+  var taskId=null;
+  if(taskVal){
+    var num=taskVal;
+    if(/^\d+$/.test(num))num='#'+('00000'+num).slice(-5);
+    else if(num.charAt(0)!=='#')num='#'+num;
+    var tq=await db.from('tasks').select('id').eq('task_num',num).limit(1);
+    if(tq.error){toast('Error: '+tq.error.message,true);return;}
+    if(!tq.data||!tq.data.length){toast('لا توجد مهمة بهذا الرقم',true);return;}
+    taskId=tq.data[0].id;
+  }
+  if(reset)HIST_STATE={before:null,rows:[]};
+  var res=await db.rpc('audit_history',{
+    p_task_id:taskId,
+    p_date:date,
+    p_tables:sc==='all'?null:HIST_TABLES[sc],
+    p_limit:HIST_PAGE,
+    p_before:HIST_STATE.before
+  });
+  if(res.error){toast('Error: '+res.error.message,true);return;}
+  var rows=res.data||[];
+  HIST_STATE.rows=HIST_STATE.rows.concat(rows);
+  if(rows.length)HIST_STATE.before=rows[rows.length-1].id;
+  document.getElementById('hist-list').innerHTML=HIST_STATE.rows.length
+    ?HIST_STATE.rows.map(histRow).join('')
+    :'<div style="padding:20px;color:#888;text-align:center">لا توجد تغييرات مسجلة بهذه الفلاتر</div>';
+  document.getElementById('hist-more').style.display=rows.length===HIST_PAGE?'':'none';
+  document.getElementById('hist-note').textContent='السجل يبدأ من تفعيل التسجيل في 3 ديسمبر 2026؛ التغييرات الأقدم من ذلك غير مسجلة.';
+}
+
 function renderAttShell(){
   var body=document.getElementById('att-body');
   if(!body)return;
