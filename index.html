@@ -471,7 +471,7 @@ td{padding:10px 12px;border-color:#edf1ee;overflow-wrap:anywhere}
 <div class="mn">
 <div class="tb">
   <button class="hamburger" onclick="toggleSidebar()" style="display:none;background:none;border:none;font-size:22px;cursor:pointer;padding:4px 10px;color:#333">&#9776;</button>
-  <div class="tt" id="ptitle">Dashboard</div><span style="font-size:10px;color:#bbb;margin-inline-start:8px">v2026-12-24</span>
+  <div class="tt" id="ptitle">Dashboard</div><span style="font-size:10px;color:#bbb;margin-inline-start:8px">v2026-12-25</span>
   <div style="display:flex;align-items:center;gap:8px"><div class="lang-btns"><button class="lbtn on" onclick="setLang('en',this)">EN</button><button class="lbtn" onclick="setLang('ar',this)">عربي</button></div><div id="tact" style="display:flex;gap:7px"></div></div>
 </div>
 <div class="ct">
@@ -840,7 +840,7 @@ td{padding:10px 12px;border-color:#edf1ee;overflow-wrap:anywhere}
     <div class="sh">Order info</div>
     <div class="r3">
       <div class="fg"><label data-t="branch">Branch</label><select id="ntbr"><option>Nasr City</option><option>Madinaty</option><option>Rehab</option><option>Head Office</option></select></div>
-      <div class="fg"><label>Salesperson</label><select id="ntsp"><option>Salah</option><option>Alaa</option><option>Ayman</option><option>Heba</option><option>Amr Ashraf</option></select></div>
+      <div class="fg"><label>البائع <span id="ntsp-req" style="color:#A32D2D;font-size:11px">(مطلوب لطلبات البيع)</span></label><select id="ntsp"><option value="">-- اختر البائع --</option></select></div>
       <div class="fg"><label data-t="taskdate">Task date <span style="color:#A32D2D">*</span></label><input type="date" id="ntdate" onchange="if(scid)checkDupTask(scid,'')"></div>
       <div class="fg" id="nt-install-date-wrap" style="display:none"><label style="font-size:12px;color:#185FA5;font-weight:600">تاريخ التركيب</label><input type="date" id="nt-install-date" onchange="window._installDate=this.value"></div>
       <div class="fg"><label>الوقت</label><select id="nttime" style="width:100%">
@@ -1779,8 +1779,36 @@ function selectEoiAddr(btn){
   btn.style.borderColor='#1D9E75';btn.style.background='#EAF3DE';
   var inp=document.getElementById('eoi-task-addr');if(inp)inp.value=addr;
 }
-function openEditOrderInfo(){
+/* ── SALESPERSON ACCOUNTABILITY (Phase 1) ──
+   Sellers are app users with a sales role. tasks.salesperson_id = who sold, tasks.entered_by_id = who typed it
+   (set by the database). The old free-text tasks.salesperson stays for history and mirrors the seller on new rows. */
+var SELLER_ROLES=['sales','cs_sales_manager','owner'];
+// Named sellers outside the sales roles (same ids as app_private.is_seller in the database):
+var SELLER_IDS=['146cd7bb-1a97-499b-bfcf-3aa66fa1d575'/*alaa*/,'58c67606-b5f1-49f2-b400-84b2ac041e8a'/*wafaa*/];
+var SELLERS=null;
+function isSellerUser(u){return !!u&&u.active!==false&&(SELLER_ROLES.indexOf(u.role)>=0||SELLER_IDS.indexOf(u.id)>=0);}
+async function loadSellers(force){
+  if(SELLERS&&!force)return SELLERS;
+  var r=await db.from('users').select('id,full_name,username,role,branch,active').eq('active',true).order('full_name');
+  SELLERS=((r&&r.data)||[]).filter(isSellerUser);
+  return SELLERS;
+}
+function sellerName(id){var s=(SELLERS||[]).find(function(x){return x.id===id;});return s?(s.full_name||s.username):'';}
+function spDisplay(t){
+  if(!t)return '';
+  if(t.salesperson_id)return t.salesperson||sellerName(t.salesperson_id)||'—';
+  if(spIsSaleType(t.type))return (t.salesperson?t.salesperson+' ':'')+'(غير محدد — طلب قديم)';
+  return t.salesperson||'—';
+}
+function spCanReassign(){return !!(CU&&(CU.role==='owner'||CU.role==='cs_sales_manager'));}
+function spIsSaleType(t){return t==='sales'||t==='sale_install';}
+function spOptionsHtml(selId,placeholder){
+  return '<option value="">'+placeholder+'</option>'+(SELLERS||[]).map(function(s){
+    return '<option value="'+s.id+'"'+(s.id===selId?' selected':'')+'>'+plEsc(s.full_name||s.username)+(s.branch?' — '+plEsc(s.branch):'')+'</option>';}).join('');
+}
+async function openEditOrderInfo(){
   if(!CT)return;
+  try{await loadSellers();}catch(e){}
   var isOwnerOrAdmin=CU&&(CU.role==='owner'||roleEq('admin'));
   document.querySelectorAll('.edit-order-modal').forEach(function(e){e.remove();});
   var overlay=document.createElement('div');
@@ -1788,10 +1816,11 @@ function openEditOrderInfo(){
   overlay.style.cssText='position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.45);z-index:9000;display:flex;align-items:center;justify-content:center';
   overlay.onclick=function(e){if(e.target===overlay)overlay.remove();};
   var BRANCHES=['Nasr City','Madinaty','Rehab','Head Office'];
-  var SPS=['Salah','Alaa','Ayman','Heba','Amr Ashraf'];
   var TYPES=['maintenance','installation','uninstall','uninstall_install','pull','inspection','workshop','sales'];
   var brOpts=BRANCHES.map(function(b){return '<option value="'+b+'"'+(CT.branch===b?' selected':'')+'>'+b+'</option>';}).join('');
-  var spOpts=SPS.map(function(s){return '<option value="'+s+'"'+(CT.salesperson===s?' selected':'')+'>'+s+'</option>';}).join('');
+  var _spPh=CT.salesperson_id?'-- اختر البائع --':(CT.salesperson?('غير محدد (مسجل قديماً: '+plEsc(CT.salesperson)+')'):'-- غير محدد --');
+  var spOpts=spOptionsHtml(CT.salesperson_id||'',_spPh);
+  var _spLocked=!spCanReassign();
   // typeLabels is now global
   var tyOpts=TYPES.map(function(tp){return '<option value="'+tp+'"'+(CT.type===tp?' selected':'')+'>'+typeLabels[tp]+'</option>';}).join('');
   var html='<div style="background:#fff;border-radius:14px;padding:24px;width:480px;max-width:95vw;box-shadow:0 10px 40px rgba(0,0,0,.25)">';
@@ -1801,7 +1830,7 @@ function openEditOrderInfo(){
   html+='</div>';
   html+='<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">';
   html+='<div><label style="font-size:11px;color:#888;display:block;margin-bottom:3px">Branch</label><select id="eoi-br" style="width:100%;padding:7px;border:1px solid #ddd;border-radius:7px;font-size:13px">'+brOpts+'</select></div>';
-  html+='<div><label style="font-size:11px;color:#888;display:block;margin-bottom:3px">Salesperson</label><select id="eoi-sp" style="width:100%;padding:7px;border:1px solid #ddd;border-radius:7px;font-size:13px">'+spOpts+'</select></div>';
+  html+='<div><label style="font-size:11px;color:#888;display:block;margin-bottom:3px">Salesperson</label><select id="eoi-sp"'+(_spLocked?' disabled title="تغيير البائع للمالك أو مدير المبيعات فقط"':'')+' style="width:100%;padding:7px;border:1px solid #ddd;border-radius:7px;font-size:13px">'+spOpts+'</select>'+(_spLocked?'<div style="font-size:10px;color:#888;margin-top:2px">تغيير البائع للمالك أو مدير المبيعات فقط</div>':'')+'</div>';
   html+='<div><label style="font-size:11px;color:#888;display:block;margin-bottom:3px">Type</label><select id="eoi-ty" style="width:100%;padding:7px;border:1px solid #ddd;border-radius:7px;font-size:13px">'+tyOpts+'</select></div>';
   html+='<div><label style="font-size:11px;color:#888;display:block;margin-bottom:3px">Task date</label><input type="date" id="eoi-dt" value="'+(CT.date||'')+'" style="width:100%;padding:7px;border:1px solid #ddd;border-radius:7px;font-size:13px;box-sizing:border-box"></div>';
   html+='</div>';
@@ -1845,7 +1874,6 @@ function openEditOrderInfo(){
     btn.disabled=true;btn.textContent='Saving...';
     var updates={
       branch:document.getElementById('eoi-br').value,
-      salesperson:document.getElementById('eoi-sp').value,
       type:document.getElementById('eoi-ty').value,
       date:document.getElementById('eoi-dt').value,
       discount_amount:parseFloat(document.getElementById('eoi-disc-amt')?.value)||0,
@@ -1860,12 +1888,22 @@ function openEditOrderInfo(){
     };
     var taxEl=document.getElementById('eoi-tax');
     if(taxEl)updates.use_tax=taxEl.checked;
+    var _spSel=document.getElementById('eoi-sp');
+    var _spNew=_spSel?(_spSel.value||null):null;
+    if(spCanReassign()&&_spSel&&_spNew!==(CT.salesperson_id||null)){
+      if(!_spNew&&spIsSaleType(updates.type)&&!CT.parent_task_id){toast('لا يمكن ترك طلب البيع بدون بائع',true);btn.disabled=false;btn.textContent='Save changes';return;}
+      updates.salesperson_id=_spNew;
+    }
+    if(spIsSaleType(updates.type)&&!spIsSaleType(CT.type)&&!CT.parent_task_id&&!(updates.salesperson_id||CT.salesperson_id)){
+      toast('اختر البائع قبل تحويل الطلب إلى بيع (المالك أو مدير المبيعات)',true);btn.disabled=false;btn.textContent='Save changes';return;
+    }
     var{error}=await db.from('tasks').update(updates).eq('id',CT.id);
     if(error){toast('Error: '+error.message,true);btn.disabled=false;btn.textContent='Save changes';return;}
     Object.assign(CT,updates);
+    if(updates.salesperson_id)CT.salesperson=sellerName(updates.salesperson_id);
     if(taxEl)CT.use_tax=taxEl.checked;
     var setEl=function(id,v){var el=document.getElementById(id);if(el)el.textContent=v;};
-    setEl('dbr',CT.branch);setEl('dsp',CT.salesperson);setEl('dty',typeLabels[CT.type]||CT.type);
+    setEl('dbr',CT.branch);setEl('dsp',spDisplay(CT));setEl('dty',typeLabels[CT.type]||CT.type);
     setEl('ddate',(CT.date||'-')+(CT.time_slot?' | '+CT.time_slot:''));setEl('dds',CT.description||'-');
     setEl('dtax',CT.use_tax===false?t('tax')+': 0%':t('tax')+': 14% VAT');
     setEl('td-addr-from',CT.from_address||'-');setEl('td-addr-to',CT.to_address||'-');
@@ -2121,7 +2159,7 @@ async function openTask(id){
     const tcc=S('tcc');
     if(tcc)tcc.innerHTML=cu?('<div style="display:flex;align-items:center;gap:10px;padding:10px;background:#f5f5f0;border-radius:8px;border:1px solid #e0ddd8"><div class="av">'+ini(cu.full_name)+'</div><div><div style="font-weight:700">'+cu.full_name+'</div><div style="font-size:11px;color:#888">'+(cu.phone||'')+' - '+(cu.address||'')+'</div>'+(cu.id_number?'<div style="font-size:11px;color:#888">ID: '+cu.id_number+'</div>':'')+'</div></div>'):'<div style="color:#888">-</div>';
     // Order info
-    set('dbr',CT.branch);set('dsp',CT.salesperson);set('dty',typeLabels[CT.type]||CT.type);
+    set('dbr',CT.branch);set('dsp',spDisplay(CT));set('dty',typeLabels[CT.type]||CT.type);
     // install card
     var iCard=document.getElementById('td-install-card');
     if(CT.type==='sales'){
@@ -2870,7 +2908,7 @@ async function saveSubTask(){
     customer_name:CT.customer_name,
     type:subType,
     branch:CT.branch,
-    salesperson:subTech,
+    technician_name:subTech||null,
     description:subDesc,
     date:subDate,
     status:'pending',
@@ -3377,19 +3415,16 @@ function openNT(){
   scid=null;
   document.getElementById('ntb').innerHTML='';
   document.getElementById('ntpt').textContent=LANG==='ar'?POL_AR:POL;
-  // Load salespeople from employees
+  // Salesperson = an app user with a sales role (never a technician). Sub-tasks follow the parent order.
   var spSel=document.getElementById('ntsp');
   if(spSel){
-    db.from('employees').select('full_name').eq('position','مبيعات').eq('active',true).order('full_name').then(function(res){
-      var sales=res.data||[];
-      spSel.innerHTML='<option value="">-- اختر مندوب --</option>'+sales.map(function(e){return '<option value="'+e.full_name+'">'+e.full_name+'</option>';}).join('');
-      // Auto-select current user if they are a salesperson
-      if(CU&&roleEq('salesperson')){
-        var userFN=CU.full_name||'';
-        var matched=Array.from(spSel.options).find(function(o){return o.value===userFN;});
-        if(matched)spSel.value=matched.value;
-      }
-    });
+    spSel.disabled=false;spSel.innerHTML='<option value="">جاري التحميل...</option>';
+    loadSellers(true).then(function(){
+      if(window._ntParent){spSel.innerHTML='<option value="">يتبع بائع الطلب الأصلي</option>';spSel.disabled=true;return;}
+      // only a salesperson is pre-selected; the order desk (who also sells) must choose every time, so nobody is credited by default
+      var mine=(CU&&CU.role==='sales'&&SELLERS.some(function(s){return s.id===CU.id;}))?CU.id:'';
+      spSel.innerHTML=spOptionsHtml(mine,'-- اختر البائع --');
+    }).catch(function(){spSel.innerHTML='<option value="">تعذر تحميل البائعين — حدّث الصفحة</option>';});
   }
   document.getElementById('ntpc').style.display='block';
   document.getElementById('ncc').checked=false;
@@ -8449,6 +8484,10 @@ async function saveTask(){
   if(taskRows.some(function(r){return !(r.qty>0);})){toast(LANG==='ar'?'الكمية يجب أن تكون أكبر من صفر':'Quantity must be greater than zero',true);return;}
   var hasValidRow=taskRows.some(function(r){return r.qty>0;});
   if(!hasValidRow){toast('Add at least one product/service with quantity',true);return;}
+  // Salesperson is required on a new sales order (checked before anything is written, e.g. a new customer)
+  var _spEl=document.getElementById('ntsp');
+  var _spId=(!window._ntParent&&_spEl&&_spEl.value)?_spEl.value:null;
+  if(spIsSaleType(document.getElementById('ntt')?.value||'')&&!window._ntParent&&!_spId){toast(LANG==='ar'?'اختر البائع لطلب البيع':'Choose the salesperson for this sales order',true);if(_spEl){_spEl.style.borderColor='#E24B4A';try{_spEl.focus();}catch(e){}}return;}
   // GUARD: for sales tasks, every AC product row must be linked to inventory (has pid).
   // Prevents employees typing a product name freely (which would not deduct stock).
   var _ntType=document.getElementById('ntt')?.value||'maintenance';
@@ -8531,7 +8570,8 @@ async function saveTask(){
     task_num:tnum,customer_id:cid,customer_name:customerName,parent_task_id:_par?_par.id:null,
     type:taskType,
     branch:document.getElementById('ntbr')?.value,
-    salesperson:document.getElementById('ntsp')?.value,
+    salesperson_id:_spId,
+    salesperson:_spId?sellerName(_spId):null,
     description:document.getElementById('ntds')?.value,
     date:today,status:'pending',pay_status:'unpaid',
     created_by:CU?.full_name||CU?.username||'-',
