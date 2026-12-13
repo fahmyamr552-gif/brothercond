@@ -472,7 +472,7 @@ td{padding:10px 12px;border-color:#edf1ee;overflow-wrap:anywhere}
 <div class="mn">
 <div class="tb">
   <button class="hamburger" onclick="toggleSidebar()" style="display:none;background:none;border:none;font-size:22px;cursor:pointer;padding:4px 10px;color:#333">&#9776;</button>
-  <div class="tt" id="ptitle">Dashboard</div><span style="font-size:10px;color:#bbb;margin-inline-start:8px">v2026-12-29</span>
+  <div class="tt" id="ptitle">Dashboard</div><span style="font-size:10px;color:#bbb;margin-inline-start:8px">v2026-12-30</span>
   <div style="display:flex;align-items:center;gap:8px"><div class="lang-btns"><button class="lbtn on" onclick="setLang('en',this)">EN</button><button class="lbtn" onclick="setLang('ar',this)">عربي</button></div><div id="tact" style="display:flex;gap:7px"></div></div>
 </div>
 <div class="ct">
@@ -3148,10 +3148,10 @@ function doPrint(){
   html+='<div style="font-size:14px;font-weight:700;margin-bottom:5px">Brother Cond For Air Conditioning</div>';
   html+='<div style="font-size:10.5px;line-height:1.85">';
   html+='<b>Showrooms:</b> Nasry City &ndash; Rehab City &ndash; Madinaty &ndash; First Settlement<br>';
-  html+='<b>Tel:</b> 01006889931 &ndash; 01026586700<br>';
+  html+='<b>Hotline / الخط الساخن:</b> 01222211310<br>';
+  html+='<b>Tel:</b> 01006889931 &ndash; 01067838883 &ndash; 01026586707<br>';
   html+='<b>After Service Center:</b> 01284142408 &ndash; 01271232158<br>';
-  html+='<b>EL Rehab City:</b> 26071661 &ndash; 26071662<br>';
-  html+='<b>Hotline:</b> 01222211310';
+  html+='<b>EL Rehab City:</b> 26071661 &ndash; 26071662';
   html+='</div>';
   html+='</td>';
   html+='</tr></table>';
@@ -3266,7 +3266,7 @@ function doPrint(){
 
 // ══════════ CUSTOMER PDF (مستند العميل) — premium Direction B ══════════
 var CP_CO={bn:'BROTHERCOND',ar:'براذر كوند للتكييف',tag:'Air Conditioning Solutions · Est. 1990',
-  hotline:'01222211310',tel:'01006889931 · 01026586700',branches:'مدينة نصر · الرحاب · مدينتي · التجمع الخامس',web:'brothercond.com'};
+  hotline:'01222211310',tel:'01006889931 · 01067838883 · 01026586707',branches:'مدينة نصر · الرحاب · مدينتي · التجمع الخامس',web:'brothercond.com'};
 var CP_EMB='<svg width="44" height="44" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" fill="none" stroke="#b2884e" stroke-width="2"/><circle cx="50" cy="50" r="40" fill="#0f2238"/><text x="50" y="52" text-anchor="middle" dominant-baseline="central" font-family="Georgia,serif" font-weight="700" font-size="30" fill="#fff">BC</text></svg>';
 var CP_TITLE={report:['SERVICE COMPLETION REPORT','تقرير إتمام الخدمة','BC-SR'],invoice:['DETAILED INVOICE','فاتورة تفصيلية','BC-INV'],inspect:['INSPECTION REPORT','تقرير فحص فني','BC-IR']};
 function cpM(n){return Math.round(n||0).toLocaleString('en-US');}
@@ -7199,7 +7199,7 @@ function qtPrintPdf(){
   h+='<td style="width:150px;vertical-align:middle"><img src="'+BC_LOGO+'" style="width:120px"></td>';
   h+='<td style="vertical-align:middle;text-align:left">';
   h+='<div style="font-size:15px;font-weight:800;color:#0f2347;margin-bottom:4px">Brother Cond For Air Conditioning</div>';
-  h+='<div style="font-size:10px;line-height:1.8;color:#444" dir="ltr"><b>Showrooms:</b> Nasr City – Rehab – Madinaty – First Settlement<br><b>Tel:</b> 01006889931 – 01026586700<br><b>After Service:</b> 01284142408 – 01271232158<br><b>Hotline:</b> 01222211310</div>';
+  h+='<div style="font-size:10px;line-height:1.8;color:#444" dir="ltr"><b>Showrooms:</b> Nasr City – Rehab – Madinaty – First Settlement<br><b>Hotline / الخط الساخن:</b> 01222211310<br><b>Tel:</b> 01006889931 – 01067838883 – 01026586707<br><b>After Service:</b> 01284142408 – 01271232158</div>';
   h+='</td></tr></table>';
   h+='<div style="background:#0f2347;color:#fff;text-align:center;padding:7px;border-radius:6px;font-size:15px;font-weight:800;letter-spacing:1px;margin-bottom:12px">عرض سعر — Price Quotation</div>';
   h+='<table style="margin-bottom:12px"><tr>';
@@ -12194,7 +12194,7 @@ function ldNavInit(){
   if(!_ldTimer)_ldTimer=setInterval(ldRefreshBadge,120000);
 }
 // one place that shows counts: badges (menu + phone bar), the tab numbers and the needs-a-seller note
-var LD_APP_VER='2026-12-29';
+var LD_APP_VER='2026-12-30';
 function ldVersionCheck(c){
   if(!c||!c.app_min||c.app_min<=LD_APP_VER||document.getElementById('ld-reload'))return;
   var d=document.createElement('div');d.id='ld-reload';d.dir='rtl';
@@ -12353,7 +12353,7 @@ async function ldLoadSellers(){
 /* ── new / edit lead (Phase 2.1): EXISTING CUSTOMER (search, pick, linked) or NEW PROSPECT (typed, not a customer) ── */
 function ldMoney(n){if(n==null||n===''||isNaN(Number(n)))return '—';return Number(n).toLocaleString('en',{maximumFractionDigits:2})+' ج';}
 function ldCoolL(v){return v==='cold'?'بارد':(v==='hot_cold'?'بارد ساخن':'');}
-function ldTypeL(v){return v===true||v==='true'?'إنفرتر':(v===false||v==='false'?'ثابت السرعة':'');}
+function ldTypeL(v){return v===true||v==='true'?'إنفرتر':(v===false||v==='false'?'عادي':'');}
 // one AC line: brand · model · capacity · type · quantity · expected unit price → line total (computed)
 function ldItemRow(i){
   i=i||{};var o=function(list,val,lbl){return list.map(function(x){return '<option value="'+x+'"'+(val!=null&&String(val)===String(x)?' selected':'')+'>'+(lbl?lbl(x):x)+'</option>';}).join('');};
@@ -12364,7 +12364,7 @@ function ldItemRow(i){
       +'<label style="'+fx+'"><span style="'+sm+'">الماركة *</span><select class="it-b" style="'+LD_INP+';padding:7px"><option value="">—</option>'+o(LD_BRANDS,i.brand)+'</select></label>'
       +'<label style="'+fx+'"><span style="'+sm+'">الموديل</span><input class="it-m" placeholder="إن وُجد" value="'+ldE(i.model||'')+'" style="'+LD_INP+';padding:7px"></label>'
       +'<label style="'+fx+'"><span style="'+sm+'">القدرة *</span><select class="it-h" style="'+LD_INP+';padding:7px"><option value="">—</option>'+o(LD_HP,i.capacity_hp!=null?String(Number(i.capacity_hp)):null,function(x){return x+' حصان';})+'</select></label>'
-      +'<label style="'+fx+'"><span style="'+sm+'">النوع *</span><select class="it-i" style="'+LD_INP+';padding:7px"><option value="">—</option><option value="true"'+(inv==='true'?' selected':'')+'>إنفرتر</option><option value="false"'+(inv==='false'?' selected':'')+'>ثابت السرعة</option></select></label>'
+      +'<label style="'+fx+'"><span style="'+sm+'">النوع *</span><select class="it-i" style="'+LD_INP+';padding:7px"><option value="">—</option><option value="true"'+(inv==='true'?' selected':'')+'>إنفرتر</option><option value="false"'+(inv==='false'?' selected':'')+'>عادي</option></select></label>'
       +'<label style="'+fx+'"><span style="'+sm+'">التبريد *</span><select class="it-c" style="'+LD_INP+';padding:7px"><option value="">—</option><option value="cold"'+(i.cooling==='cold'?' selected':'')+'>بارد</option><option value="hot_cold"'+(i.cooling==='hot_cold'?' selected':'')+'>بارد ساخن</option></select></label>'
     +'</div>'
     +'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:flex-end">'
@@ -12396,7 +12396,7 @@ function ldCollectItems(){
     if(!err){
       if(!it.brand)err='الجهاز رقم '+n+': اختر الماركة';
       else if(!it.capacity_hp)err='الجهاز رقم '+n+': اختر القدرة';
-      else if(it.inverter==null)err='الجهاز رقم '+n+': اختر النوع (إنفرتر أو ثابت السرعة)';
+      else if(it.inverter==null)err='الجهاز رقم '+n+': اختر النوع (إنفرتر أو عادي)';
       else if(!it.cooling)err='الجهاز رقم '+n+': اختر التبريد (بارد أو بارد ساخن)';
       else if(!(it.qty>=1&&it.qty<=500))err='الجهاز رقم '+n+': الكمية من 1 إلى 500';
       else if(it.unit_price_expected!=null&&(isNaN(it.unit_price_expected)||it.unit_price_expected<0))err='الجهاز رقم '+n+': السعر غير صحيح';
@@ -13351,7 +13351,7 @@ function sqLineHtml(i,n){
     +'<div id="sq-inv-'+n+'" style="display:none;position:absolute;top:40px;right:0;left:0;z-index:5;background:#fff;border:1px solid #ddd;border-radius:10px;max-height:220px;overflow-y:auto;box-shadow:0 6px 20px rgba(0,0,0,.12)"></div></div>'
     +'<div style="display:flex;gap:6px;flex-wrap:wrap">'+sel('brand',brands.map(function(b){return [b,b];}),'الماركة')
     +'<div style="flex:1 1 110px"><small class="ldx-mut">الموديل</small><input style="'+LD_INP+'" value="'+e('model')+'" oninput="sqF('+n+',\'model\',this.value)"></div>'
-    +sel('capacity_hp',hps.map(function(x){return [x,x+' حصان'];}),'القدرة')+sel('inverter',[['true','إنفرتر'],['false','ثابت السرعة']],'النوع')+sel('cooling',[['cold','بارد'],['hot_cold','بارد ساخن']],'التبريد')+'</div>'
+    +sel('capacity_hp',hps.map(function(x){return [x,x+' حصان'];}),'القدرة')+sel('inverter',[['true','إنفرتر'],['false','عادي']],'النوع')+sel('cooling',[['cold','بارد'],['hot_cold','بارد ساخن']],'التبريد')+'</div>'
     +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:flex-end">'
     +'<div style="flex:0 1 90px"><small class="ldx-mut">الكمية *</small><input type="number" min="1" step="1" style="'+LD_INP+'" value="'+e('qty')+'" oninput="sqF('+n+',\'qty\',this.value)"></div>'
     +'<div style="flex:1 1 130px"><small class="ldx-mut">سعر الوحدة (ج) *</small><input type="number" min="0" style="'+LD_INP+'" value="'+e('unit_price')+'" oninput="sqF('+n+',\'unit_price\',this.value)"></div>'
@@ -13558,12 +13558,12 @@ var SQ_EN_MODELS=[
   {brand:'ميديا',model:'ايكو ماستر',name:'Eco Master',status:'pending'}];
 var SQ_NAMES_PREVIEW=false;   // only for rendering review samples of pending names; never set by the app
 var SQ_DOC_TXT={
-  ar:{dir:'rtl',co:'براذر كوند للتكييف',title:'عرض سعر',sub:'أجهزة تكييف — توريد وتركيب',subS:'أجهزة تكييف — توريد',
+  ar:{dir:'rtl',co:'براذر كوند للتكييف',hotL:'الخط الساخن',telL:'تليفون',title:'عرض سعر',sub:'أجهزة تكييف — توريد وتركيب',subS:'أجهزة تكييف — توريد',
     qno:'رقم العرض',rev:'مراجعة',date:'تاريخ العرض',valid:'صالح حتى',seller:'مسؤول المبيعات',to:'السادة',phone:'الهاتف',attn:'عناية',
-    th:['#','الوصف','الكمية','سعر الوحدة','الإجمالي'],priceNote:'الأسعار بالجنيه المصري، وأسعار الوحدات شاملة ضريبة القيمة المضافة 14٪.',priceNoteNoVat:'الأسعار بالجنيه المصري.',
+    th:['#','الجهاز والموديل والقدرة','التقنية','التبريد','الكمية','سعر الوحدة','الإجمالي'],priceNote:'الأسعار بالجنيه المصري، وأسعار الوحدات شاملة ضريبة القيمة المضافة 14٪.',priceNoteNoVat:'الأسعار بالجنيه المصري.',
     free:'مجاناً',notIncl:'غير مشمول',items:'إجمالي البنود',disc:'الخصم',before:'الإجمالي قبل الضريبة',vat:'ضريبة القيمة المضافة (14٪)',total:'الإجمالي شامل الضريبة',
     noVat:'ضريبة القيمة المضافة',noVatV:'غير مطبقة على هذا العرض',noVatTotal:'الإجمالي',approvedOnly:'الإجمالي محسوب على البنود التي وافق عليها العميل فقط.',
-    hp:'حصان',inv:'إنفرتر',fixed:'ثابت السرعة',cold:'بارد فقط',hot:'بارد ساخن',svc:{installation:'تركيب',delivery:'توصيل'},
+    hp:'حصان',inv:'إنفرتر',fixed:'عادي',cold:'بارد فقط',hot:'بارد ساخن',svc:{installation:'تركيب',delivery:'توصيل'},
     tcH:'الشروط والأحكام',tcSub:'جزء لا يتجزأ من عرض السعر',
     pipeH:'سعر أطوال المواسير الإضافي',pipeCols:['الوحدة','السعر لكل متر'],pipe:[['للوحدات 1.5 و2.25 حصان','1,150'],['للوحدة 3 حصان','1,250'],['للوحدات 4 و5 حصان','1,450']],pipeNote:'الأسعار شاملة الكابلات الكهربائية والعزل.',egpM:'ج.م',
     respH:'الشركة غير مسؤولة عن',resp:['أعمال التكسير أو فتحات الخرسانة أو إنشاء نقاط صرف مياه جديدة.','يتم تنفيذ الصيانة فقط في حال توفر وصول آمن وواضح للوحدات.','أي أعمال إضافية غير مذكورة يتم تسعيرها بشكل منفصل بعد المعاينة.'],
@@ -13578,12 +13578,12 @@ var SQ_DOC_TXT={
     sigCu:'توقيع العميل',cExH:'الاستثناءات من العقد',cExSub:'لا يشمل هذا العقد:',cNoInst:'الأسعار تشمل التوريد فقط، ولا يشمل هذا العقد التركيب.',cDelPaid:'التوصيل بالقيمة الموضحة في بنود العقد.',
     close:['نأمل أن يحظى عرضنا بقبولكم ونتشرف بخدمتكم دائمًا.','براذر كوند للتكييف','حيث تلتقي الجودة مع راحتك','وتفضلوا بقبول فائق الاحترام.'],
     sigRep:'مدير المبيعات',stamp:'ختم الشركة',sigSign:'التوقيع',sigName:'الاسم',sigDate:'التاريخ',egp:'ج.م'},
-  en:{dir:'ltr',co:'BrotherCond for Air Conditioning',title:'Price Quotation',sub:'Air Conditioners — Supply & Installation',subS:'Air Conditioners — Supply',
+  en:{dir:'ltr',co:'BrotherCond for Air Conditioning',hotL:'Hotline',telL:'Tel',title:'Price Quotation',sub:'Air Conditioners — Supply & Installation',subS:'Air Conditioners — Supply',
     qno:'Quotation No.',rev:'Revision',date:'Date',valid:'Valid until',seller:'Sales representative',to:'Customer',phone:'Phone',attn:'Attn.',
-    th:['#','Description','Qty','Unit price','Total'],priceNote:'Prices in Egyptian pounds (EGP). Unit prices include 14% VAT.',priceNoteNoVat:'Prices in Egyptian pounds (EGP).',
+    th:['#','Brand, Model & HP','Technology','Cooling','Qty','Unit price','Total'],priceNote:'Prices in Egyptian pounds (EGP). Unit prices include 14% VAT.',priceNoteNoVat:'Prices in Egyptian pounds (EGP).',
     free:'Free',notIncl:'not included',items:'Items total',disc:'Discount',before:'Subtotal before VAT',vat:'VAT (14%)',total:'Total including VAT',
     noVat:'VAT',noVatV:'Not applied to this quotation',noVatTotal:'Total',approvedOnly:'Totals cover only the items approved by the customer.',
-    hp:'HP',inv:'Inverter',fixed:'Fixed Speed',cold:'Cooling Only',hot:'Cooling & Heating',svc:{installation:'Installation',delivery:'Delivery'},
+    hp:'HP',inv:'Inverter',fixed:'Fixed',cold:'Cooling Only',hot:'Cooling & Heating',svc:{installation:'Installation',delivery:'Delivery'},
     tcH:'Terms and Conditions',tcSub:'An integral part of this quotation',
     pipeH:'Additional pipe length',pipeCols:['Unit','Price per metre'],pipe:[['1.5 and 2.25 HP units','1,150'],['3 HP units','1,250'],['4 and 5 HP units','1,450']],pipeNote:'Prices include electrical cables and insulation.',egpM:'EGP',
     respH:'The company is not responsible for',resp:['Breaking works, concrete openings or creating new water drainage points.','Maintenance is carried out only where safe and clear access to the units is available.','Any additional work not stated here is priced separately after site inspection.'],
@@ -13603,7 +13603,7 @@ var SQ_DOC_TXT={
 function sqDocArabic(s){return /[؀-ۿ]/.test(s||'');}
 function sqDocCairoDate(ts){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ts));}catch(e){return (ts||'').slice(0,10);}}
 // the catalog model text without a repeated brand word
-function sqDocModel(i){var m=(i.model||'').trim();if(i.brand&&m.indexOf(i.brand+' ')===0)m=m.slice(i.brand.length+1).trim();return m;}
+function sqDocModel(i){return (i.model||'').trim();}   // the catalogue model exactly as stored — never shortened or renamed
 // official Latin "Brand Model" when BOTH are on the approved list (or there is no model), else null — never guessed
 function sqDocModelName(brand,model,inverter){
   var inv=inverter===true||inverter==='true'?true:(inverter===false||inverter==='false'?false:null);
@@ -13617,28 +13617,30 @@ function sqDocLatin(i){
   var lm=sqDocModelName(br,m,i.inverter)||(sqDocArabic(m)?null:m);
   return lm?b+' '+lm:null;
 }
-// one description line: Brand · horsepower · Model · Inverter/Fixed – cooling   (English: "Carrier 1.5 HP XCOOL Inverter – Cooling & Heating")
-// Arabic: approved Latin names are kept as they are ("Carrier XCOOL 1.5 حصان إنفرتر – بارد ساخن"); without approved names, the catalog Arabic text.
-function sqDocDesc(i,lang){
+// One product row: { d: "Brand Model HP", tech, cool }.  English: "Carrier XCOOL 1.5 HP" | Fixed | Cooling Only.
+// Arabic: approved Latin names as they are ("Carrier XCOOL 1.5 حصان"); otherwise the catalogue brand and model exactly as stored.
+// Technology comes ONLY from the saved technology field (inverter true / false). The cell shows "—" when it would repeat the
+// model name (saved = inverter AND the printed model name itself says Inverter / انفرتر), or when the saved type is unknown.
+// The technology is never inferred from the model name.
+var SQ_INV_WORD=/inverter|انفرتر|إنفرتر|انفيرتر|إنفيرتر/i;
+function sqDocRow(i,lang){
   var T=SQ_DOC_TXT[lang],hp=Number(i.capacity_hp);
   if(i.kind!=='ac'){
-    if(i.kind==='installation'||i.kind==='delivery'){var nm0=(i.name||'').trim();if(!nm0||nm0===SQ_DOC_TXT.ar.svc[i.kind]||/^(تركيب|توصيل)$/.test(nm0))return T.svc[i.kind];}
     var nm=(i.name||'').trim();
-    if(lang==='ar')return nm;
-    return sqDocArabic(nm)?null:nm;
+    if(i.kind==='installation'||i.kind==='delivery'){if(!nm||nm===SQ_DOC_TXT.ar.svc[i.kind]||/^(تركيب|توصيل)$/.test(nm))return {d:T.svc[i.kind],tech:'',cool:''};}
+    if(lang==='en'&&sqDocArabic(nm))return null;
+    return {d:nm,tech:'',cool:''};
   }
-  var typ=i.inverter===true||i.inverter==='true'?T.inv:(i.inverter===false||i.inverter==='false'?T.fixed:'');
+  var inv=i.inverter===true||i.inverter==='true'?true:(i.inverter===false||i.inverter==='false'?false:null);
   var cool=i.cooling==='hot_cold'?T.hot:(i.cooling==='cold'?T.cold:'');
-  var lat=sqDocLatin(i),hpT=hp?hp+' '+T.hp:'';
-  var tail=function(a){return a.filter(Boolean).join(' ')+(cool?' – '+cool:'');};
-  if(lang==='en'){
-    if(!lat)return null;
-    var bb=lat.split(' ')[0],mm=lat.slice(bb.length+1);
-    return tail([bb,hpT,mm,typ]);
-  }
-  if(lat)return '⁨'+lat+'⁩ '+tail([hpT,typ]);
-  return tail([i.brand,hpT,sqDocModel(i),typ]);
+  var lat=sqDocLatin(i),hpT=hp?hp+' '+T.hp:'',d,modelShown;
+  if(lang==='en'){if(!lat)return null;d=[lat,hpT].filter(Boolean).join(' ');modelShown=lat;}
+  else if(lat){d='⁨'+lat+'⁩'+(hpT?' '+hpT:'');modelShown=lat;}
+  else{var m=sqDocModel(i);d=[i.brand,m,hpT].filter(Boolean).join(' ');modelShown=m;}
+  var tech=inv===null?'—':(inv&&SQ_INV_WORD.test(modelShown)?'—':(inv?T.inv:T.fixed));
+  return {d:d,tech:tech,cool:cool};
 }
+function sqDocDesc(i,lang){var r=sqDocRow(i,lang);return r===null?null:[r.d,r.tech&&r.tech!=='—'?r.tech:'',r.cool].filter(Boolean).join(' · ');}
 function sqDocEnMissing(q){
   var m=(q.items||[]).filter(function(i){return sqDocDesc(i,'en')===null;}).map(function(i){return i.kind==='ac'?[i.brand,i.model].filter(Boolean).join(' '):(i.name||'');});
   // seller-typed texts that print on the document must also be in English for an English document
@@ -13690,8 +13692,9 @@ function sqDocHtml(q,lang,opt){
   var n=0;
   var row=function(i){
     var off=!inUse(i),free=!(Number(i.unit_price)>0);
-    return '<tr class="'+(i.kind==='ac'?'':'svc')+(off?' off':'')+'"><td class="c">'+(++n)+'</td><td class="d">'+esc(sqDocDesc(i,lang))+(off?' <span class="ni">('+T.notIncl+')</span>':'')+'</td>'
-      +'<td class="c">'+Number(i.qty)+'</td><td class="m">'+(free?T.free:money(i.unit_price))+'</td><td class="m b">'+(free?T.free:money(i.line_total))+'</td></tr>';};
+    var rw=sqDocRow(i,lang)||{d:'',tech:'',cool:''};
+    return '<tr class="'+(i.kind==='ac'?'':'svc')+(off?' off':'')+'"><td class="c">'+(++n)+'</td><td class="d">'+esc(rw.d)+(off?' <span class="ni">('+T.notIncl+')</span>':'')+'</td>'
+      +'<td class="t">'+esc(rw.tech)+'</td><td class="t">'+esc(rw.cool)+'</td><td class="c">'+Number(i.qty)+'</td><td class="m">'+(free?T.free:money(i.unit_price))+'</td><td class="m b">'+(free?T.free:money(i.line_total))+'</td></tr>';};
   var gross=part?t.approved_subtotal:t.subtotal,net=part?t.approved_net:t.net,disc=(Number(gross)||0)-(Number(net)||0);
   var tax=q.use_tax!==false,before=tax?Math.round(net/1.14):Math.round(net),vat=tax?Math.round(net)-before:0;
   var hasInst=svc.some(function(i){return i.kind==='installation'&&inUse(i);});
@@ -13720,7 +13723,7 @@ function sqDocHtml(q,lang,opt){
     +'table.it{width:100%;border-collapse:collapse;font-size:10.3pt}.it thead{display:table-header-group}.it tr{break-inside:avoid}'
     +'.it th{background:'+N+';color:#fff;font-weight:700;font-size:9.3pt;padding:8px 9px;text-align:start}.it td{padding:9px 9px;border-bottom:1px solid #e3e7ee;vertical-align:top}'
     +'.it .c{text-align:center;width:52px}.it td.c:first-child,.it th.c:first-child{width:34px}.it th.c{text-align:center}.it .m{text-align:end;white-space:nowrap;width:96px;font-variant-numeric:tabular-nums}.it th.m{text-align:end}'
-    +'.it .d{font-weight:700;color:#1a2230}.it .b{font-weight:800}.it tr.svc td{background:#f7f8fb}.it tr.svc .d{font-weight:600;color:#2f3846}'
+    +'.it .d{font-weight:700;color:#1a2230}.it .t{text-align:center;white-space:nowrap;width:82px;font-size:9.6pt;color:#2f3846}.it th.t{text-align:center;color:#fff}.co .hl{font-weight:800;color:#0f2347}.it .b{font-weight:800}.it tr.svc td{background:#f7f8fb}.it tr.svc .d{font-weight:600;color:#2f3846}'
     +'.it tr.off td{color:#9aa1ab;text-decoration:line-through}.it .ni{text-decoration:none;font-weight:400;font-size:8.6pt}'
     +'.pn{font-size:8.5pt;color:#6b7482;margin-top:5px}'
     +'.sum{display:flex;justify-content:flex-end;margin-top:14px;break-inside:avoid}.sum table{width:360px;border-collapse:collapse;font-size:10.5pt}'
@@ -13743,7 +13746,7 @@ function sqDocHtml(q,lang,opt){
     +'.sig .rw{display:flex;gap:6px;font-size:8.8pt;color:#6b7482;padding-top:14px}.sig .rw:first-of-type{margin-top:auto}.sig .rw i{flex:1;border-bottom:1px dotted #9aa3b0;font-style:normal;color:#1a2230;font-weight:700}'
     +'@media screen{body{max-width:210mm;margin:0 auto;padding:12mm 13mm;background:#fff}.tc{margin-top:40px;padding-top:30px;border-top:1px dashed #ccd}}';
   var h='<!DOCTYPE html><html dir="'+T.dir+'" lang="'+lang+'"><head><meta charset="utf-8"><title>'+esc((C?T.cTitle:T.title)+' '+q.quote_num)+'</title>'+font+'<style>'+css+'</style></head><body>';
-  var co='<div class="co">'+(opt.logo?'<img src="'+opt.logo+'" alt="">':'')+'<div><b>'+T.co+'</b><span dir="ltr">Showrooms: Nasr City · Rehab · Madinaty · First Settlement</span><span dir="ltr">Tel: 01006889931 · 01026586700</span></div></div>';
+  var co='<div class="co">'+(opt.logo?'<img src="'+opt.logo+'" alt="">':'')+'<div><b>'+T.co+'</b><span dir="ltr">Showrooms: Nasr City · Rehab · Madinaty · First Settlement</span><span><strong class="hl">'+T.hotL+':</strong> <bdi dir="ltr">01222211310</bdi></span><span>'+T.telL+': <bdi dir="ltr">01006889931 · 01067838883 · 01026586707</bdi></span></div></div>';
   // ── page 1: the offer
   h+='<div class="hd">'+co+'<div class="ttl"><h1>'+(C?T.cTitle:T.title)+'</h1><div>'+(hasInst?T.sub:T.subS)+'</div></div></div>';
   h+='<div class="info"><div class="cust"><div class="lb">'+T.to+'</div><b><bdi>'+esc(l.customer_name||l.contact_name||'')+'</bdi></b>'
@@ -13757,7 +13760,7 @@ function sqDocHtml(q,lang,opt){
     +'<span>'+T.seller+'</span><b>'+esc(q.salesperson_name||'')+'</b></div></div>';
   var intro=lang==='en'?T.intro:(opt.intro||[]);
   if(intro.length)h+='<div class="intro"><p class="dear">'+esc(intro[0])+'</p>'+intro.slice(1).map(function(p){return '<p>'+esc(p)+'</p>';}).join('')+'</div>';
-  h+='<table class="it"><thead><tr><th class="c">'+T.th[0]+'</th><th>'+T.th[1]+'</th><th class="c">'+T.th[2]+'</th><th class="m">'+T.th[3]+'</th><th class="m">'+T.th[4]+'</th></tr></thead><tbody>'
+  h+='<table class="it"><thead><tr><th class="c">'+T.th[0]+'</th><th>'+T.th[1]+'</th><th class="t">'+T.th[2]+'</th><th class="t">'+T.th[3]+'</th><th class="c">'+T.th[4]+'</th><th class="m">'+T.th[5]+'</th><th class="m">'+T.th[6]+'</th></tr></thead><tbody>'
     +ac.map(row).join('')+svc.map(row).join('')+'</tbody></table>';
   h+='<div class="pn">'+(tax?T.priceNote:T.priceNoteNoVat)+'</div>';
   h+='<div class="sum"><table>'
