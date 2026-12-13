@@ -472,7 +472,7 @@ td{padding:10px 12px;border-color:#edf1ee;overflow-wrap:anywhere}
 <div class="mn">
 <div class="tb">
   <button class="hamburger" onclick="toggleSidebar()" style="display:none;background:none;border:none;font-size:22px;cursor:pointer;padding:4px 10px;color:#333">&#9776;</button>
-  <div class="tt" id="ptitle">Dashboard</div><span style="font-size:10px;color:#bbb;margin-inline-start:8px">v2026-12-28</span>
+  <div class="tt" id="ptitle">Dashboard</div><span style="font-size:10px;color:#bbb;margin-inline-start:8px">v2026-12-29</span>
   <div style="display:flex;align-items:center;gap:8px"><div class="lang-btns"><button class="lbtn on" onclick="setLang('en',this)">EN</button><button class="lbtn" onclick="setLang('ar',this)">عربي</button></div><div id="tact" style="display:flex;gap:7px"></div></div>
 </div>
 <div class="ct">
@@ -559,7 +559,6 @@ td{padding:10px 12px;border-color:#edf1ee;overflow-wrap:anywhere}
     <span style="font-size:15px;font-weight:700" id="tdtitle">Task</span>
     <div id="sbtns" style="display:flex;gap:5px;flex-wrap:wrap;margin-left:auto"></div>
     <button class="btn bs" onclick="doPrint()">&#128438; <span data-t="print">Print</span></button>
-    <button class="btn bs" onclick="custPdfMenu()" style="background:#0f2238;color:#fff;border-color:#0f2238">&#128196; <span>مستند العميل</span></button>
     <button class="btn bs" onclick="sendWhatsApp()" style="background:#25D366;color:#fff;border-color:#25D366">&#128241; واتساب</button>
     <button class="btn bs" onclick="sendReviewOffer()" title="إرسال عرض الصيانة مقابل تقييم جوجل (فرع الرحاب)" style="background:#fff;color:#0f2347;border-color:#c8a96a">&#11088; عرض التقييم</button>
     <button class="btn bs bk" id="delbtn" style="display:none" onclick="deleteTask()">&#128465; Delete task</button>
@@ -3079,6 +3078,7 @@ async function deleteTask(){
 
 function doPrint(){
   if(!CT)return;
+  if(spIsSaleType(CT.type)){sqTaskPrint();return;}   // v2026-12-29: sales orders print the confirmed sales contract
   var useTax=CT.use_tax===false?false:true;
   var grRaw=CT.prods.reduce(function(a,p){return a+p.qty*p.price;},0);
   var discAmt=calcDiscount(CT,grRaw);
@@ -3122,16 +3122,7 @@ function doPrint(){
   }
 
   // Completion section (for maintenance/installation etc)
-  var compHtml='';
-  if(!isSales&&(CT.completion_notes||CT.technician_name)){
-    compHtml='<div style="margin-top:20px;border-top:1px solid #ddd;padding-top:12px">'
-      +'<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;color:#333">Completion Report</div>';
-    if(CT.technician_name)compHtml+='<div style="margin-bottom:4px;font-size:11px"><b>Technician:</b> '+CT.technician_name+'</div>';
-    if(CT.completion_time)compHtml+='<div style="margin-bottom:4px;font-size:11px"><b>Completed:</b> '+new Date(CT.completion_time).toLocaleString('en-GB')+'</div>';
-    if(CT.completion_notes)compHtml+='<div style="margin-bottom:4px;font-size:11px"><b>Work done:</b><br>'+CT.completion_notes+'</div>';
-    if(CT.customer_confirmed)compHtml+='<div style="font-size:11px;color:#2d7a2d"><b>&#10003; Customer confirmed &amp; satisfied</b></div>';
-    compHtml+='</div>';
-  }
+  var compHtml='';   // v2026-12-29: technician reports and notes stay inside the app; never printed for the customer
 
 
   var html='<!DOCTYPE html><html><head><meta charset="utf-8"><title>BrotherCond - '+CT.task_num+'</title>';
@@ -12203,7 +12194,7 @@ function ldNavInit(){
   if(!_ldTimer)_ldTimer=setInterval(ldRefreshBadge,120000);
 }
 // one place that shows counts: badges (menu + phone bar), the tab numbers and the needs-a-seller note
-var LD_APP_VER='2026-12-28';
+var LD_APP_VER='2026-12-29';
 function ldVersionCheck(c){
   if(!c||!c.app_min||c.app_min<=LD_APP_VER||document.getElementById('ld-reload'))return;
   var d=document.createElement('div');d.id='ld-reload';d.dir='rtl';
@@ -13216,6 +13207,11 @@ async function sqLeadSection(l){
 async function sqCreate(leadId,btn){
   await ldRun(btn,async function(){
     try{var q=await ldRpc('sq_create',{p_lead:leadId});}catch(e){toast(e.message,true);return;}
+    if((q.items||[]).some(function(i){return i.kind!=='ac';})){
+      try{q=await ldRpc('sq_save',{p_id:q.id,p:{validity_date:(q.validity_date||'').slice(0,10),use_tax:q.use_tax!==false,discount_amount:0,discount_percent:0,
+        items:(q.items||[]).filter(function(i){return i.kind==='ac';}).map(function(i){return {kind:'ac',name:i.name,brand:i.brand,model:i.model,capacity_hp:i.capacity_hp,
+          inverter:i.inverter==null?null:String(i.inverter),cooling:i.cooling,qty:i.qty,unit_price:i.unit_price,inventory_id:i.inventory_id};})}});}catch(e){}
+    }
     toast('تم إنشاء عرض السعر '+q.quote_num+' — راجع الأسعار ثم احفظ');
     _sqCur=q;sqStartEdit();if(_ldCur&&_ldCur.id===leadId)sqLeadSection(_ldCur);
   });
@@ -13388,6 +13384,12 @@ function sqF(n,k,v){
 function sqEF(k,v){if(!_sqEdit)return;_sqEdit[k]=v;if(k==='discount_amount'||k==='discount_percent'){_sqEdit[k]=parseFloat(v)||0;sqUpdTot();}}
 function sqAddLine(kind){_sqEdit.items.push(kind==='ac'?{kind:'ac',qty:1,unit_price:'',brand:'',capacity_hp:'',inverter:null,cooling:''}:{kind:kind,name:SQ_KIND[kind]==='أخرى'?'':SQ_KIND[kind],qty:1,unit_price:''});sqRender();}
 function sqDelLine(n){_sqEdit.items.splice(n,1);sqRender();}
+function sqSvcSwitch(kind,lbl){var on=_sqEdit.items.some(function(i){return i.kind===kind;});
+  return '<button type="button" class="ldx-btn sm" data-multiclick onclick="sqSvcToggle(\''+kind+'\')" style="'+(on?'background:#1f7a4d;color:#fff;border-color:#1f7a4d':'background:#fff;color:#1d2521')+'">'+(on?'✓ ':'+ ')+lbl+(on?' — إزالة':'')+'</button>';}
+function sqSvcToggle(kind){var e=_sqEdit;if(!e)return;
+  if(e.items.some(function(i){return i.kind===kind;}))e.items=e.items.filter(function(i){return i.kind!==kind;});
+  else{var u=e.items.reduce(function(a,i){return a+(i.kind==='ac'?(Number(i.qty)||0):0);},0);e.items.push({kind:kind,name:SQ_KIND[kind],qty:kind==='installation'?Math.max(u,1):1,unit_price:''});}
+  sqRender();}
 function sqUpdTot(){var el=document.getElementById('sq-tot');if(!el||!_sqEdit)return;var t=sqTotals(_sqEdit);
   el.innerHTML=(t.disc>0?'<div class="ldx-mut">المجموع '+sqMoney(t.sub)+' · الخصم '+sqMoney(t.disc)+' ('+t.pct+'٪)</div>':'')+'<div style="font-size:18px;font-weight:800" dir="ltr">'+sqMoney(t.net)+'</div>'
     +(_sqCur&&_sqCur.limit_pct!=null&&t.pct>Number(_sqCur.limit_pct)&&!ldIsMgr()?'<div style="color:#8a5a00;font-size:11.5px">أكبر من حدك ('+_sqCur.limit_pct+'٪) — يحتاج موافقة المدير وسبباً للخصم</div>':'');}
@@ -13398,7 +13400,8 @@ function sqRenderEdit(md){
     +'<div class="ldx-sec" style="padding:12px 0 0;border:none"><h4>الأجهزة</h4>'+e.items.map(function(i,n){return i.kind==='ac'?sqLineHtml(i,n):'';}).join('')
     +'<button type="button" class="ldx-btn sm" data-multiclick onclick="sqAddLine(\'ac\')">+ جهاز</button></div>'
     +'<div class="ldx-sec" style="padding:12px 0 0;border:none"><h4>التركيب والتوصيل وبنود أخرى</h4>'+e.items.map(function(i,n){return i.kind!=='ac'?sqLineHtml(i,n):'';}).join('')
-    +'<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="ldx-btn sm" data-multiclick onclick="sqAddLine(\'installation\')">+ تركيب</button><button type="button" class="ldx-btn sm" data-multiclick onclick="sqAddLine(\'delivery\')">+ توصيل</button><button type="button" class="ldx-btn sm" data-multiclick onclick="sqAddLine(\'charge\')">+ بند آخر</button></div></div>'
+    +'<div style="display:flex;gap:6px;flex-wrap:wrap">'+sqSvcSwitch('installation','التركيب')+sqSvcSwitch('delivery','التوصيل')+'<button type="button" class="ldx-btn sm" data-multiclick onclick="sqAddLine(\'charge\')">+ بند آخر</button></div>'
+    +'<div class="ldx-mut" style="font-size:11.5px;margin-top:4px">التركيب والتوصيل اختياريان ومستقلان: يظهر في العرض المطبوع ما هو مختار فقط. السعر 0 يُطبع «مجاناً».</div></div>'
     +'<div class="ldx-sec" style="padding:12px 0 0;border:none"><h4>الخصم والصلاحية</h4><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:flex-end">'
       +'<div style="flex:1 1 110px"><small class="ldx-mut">خصم مبلغ (ج)</small><input type="number" min="0" style="'+LD_INP+'" value="'+(e.discount_amount||'')+'" oninput="sqEF(\'discount_amount\',this.value)"></div>'
       +'<div style="flex:1 1 90px"><small class="ldx-mut">أو نسبة ٪</small><input type="number" min="0" max="100" style="'+LD_INP+'" value="'+(e.discount_percent||'')+'" oninput="sqEF(\'discount_percent\',this.value)"></div>'
@@ -13407,8 +13410,8 @@ function sqRenderEdit(md){
       +'<label style="display:flex;gap:6px;align-items:center;font-size:12.5px;padding-bottom:8px"><input type="checkbox" '+(e.use_tax?'checked':'')+' onchange="sqEF(\'use_tax\',this.checked)" style="width:auto"> الأسعار شاملة الضريبة 14٪</label></div>'
       +'<div id="sq-tot" style="text-align:left;margin-top:8px"></div></div>'
     +'<div class="ldx-sec" style="padding:12px 0 0;border:none"><h4>الشروط</h4><div style="display:flex;gap:6px;flex-wrap:wrap">'
-      +'<div style="flex:1 1 100%;font-size:12.5px"><small class="ldx-mut">الضمان (نص الشركة الثابت — لا يُعدَّل في العرض)</small><div style="padding:6px 0;font-weight:700">'+ldE(q.warranty||'')+'</div></div>'
-      +t('payment_terms','شروط الدفع')+t('delivery_terms','التسليم والتركيب','مثال: خلال 3 أيام عمل من الدفع')+t('customer_notes','ملاحظات تظهر للعميل')+t('internal_notes','ملاحظات داخلية (لا تُطبع)')+'</div></div></div>';
+      +'<div style="flex:1 1 100%;font-size:12.5px"><small class="ldx-mut">الضمان (نص الشركة الثابت — لا يُطبع في عرض السعر)</small><div style="padding:6px 0;font-weight:700">'+ldE(q.warranty||'')+'</div></div>'
+      +t('payment_terms','شروط الدفع (إن كُتبت تحل محل سطر الدفع القياسي في العرض المطبوع)')+t('delivery_terms','التسليم والتركيب','مثال: خلال 3 أيام عمل من الدفع')+t('customer_notes','ملاحظات تظهر للعميل')+t('internal_notes','ملاحظات داخلية (لا تُطبع)')+'</div></div></div>';
   md.foot.innerHTML='<div style="display:flex;gap:6px;flex-wrap:wrap">'+ldBtn('حفظ','sqSave(this)')+ldBtn('إلغاء','_sqEdit=null;sqRender()','#fff','#1d2521')+'</div>';
   sqUpdTot();
 }
@@ -13417,6 +13420,8 @@ async function sqSave(btn){
   var bad=e.items.findIndex(function(i){return i.kind==='ac'&&(!i.brand||!i.capacity_hp||i.inverter==null||!i.cooling);});
   if(bad>=0){window._sqMd.err('أكمل بيانات الجهاز رقم '+(e.items.filter(function(x,k){return k<=bad&&x.kind==='ac';}).length)+': الماركة والقدرة والنوع والتبريد.');return;}
   if(e.discount_amount>0&&e.discount_percent>0){window._sqMd.err('اختر خصماً واحداً: مبلغ أو نسبة.');return;}
+  var svcEmpty=e.items.find(function(i){return (i.kind==='installation'||i.kind==='delivery')&&String(i.unit_price==null?'':i.unit_price).trim()==='';});
+  if(svcEmpty){window._sqMd.err('اكتب سعر '+SQ_KIND[svcEmpty.kind]+' (اكتب 0 إذا كان مجانياً — يُطبع «مجاناً»)، أو أزِله من العرض.');return;}
   var p=Object.assign({},e,{items:e.items.map(function(i){return Object.assign({},i,{inverter:i.inverter==null?null:String(i.inverter)});})});
   await ldRun(btn,async function(){
     try{var r=await ldRpc('sq_save',{p_id:_sqCur.id,p:p});}catch(er){window._sqMd.err(er.message);return;}
@@ -13435,7 +13440,7 @@ function sqSendSheet(){
   var q=_sqCur,md=window._sqMd,ph=(q.lead||{}).contact_person_phone||(q.lead||{}).phone||'';
   md.foot.innerHTML='<div style="width:100%"><div class="ldx-mut" style="font-size:12px;margin-bottom:6px">كيف أُرسل العرض للعميل؟ (يُسجَّل في الاستفسار وتصبح حالته «تم إرسال عرض سعر»)</div><div style="display:flex;gap:6px;flex-wrap:wrap">'
     +'<a class="ldx-btn" href="'+waLink(ph)+'?text='+encodeURIComponent(sqWaText(q))+'" target="_blank" rel="noopener" onclick="sqSendGo(\'whatsapp\')">💬 واتساب</a>'
-    +'<button type="button" class="ldx-btn" onclick="sqPrint();sqSendGo(\'print\')">🖨 طباعة / PDF</button>'
+    +'<button type="button" class="ldx-btn" onclick="sqPrint(1)">🖨 طباعة / PDF</button>'
     +'<button type="button" class="ldx-btn" onclick="sqSendGo(\'in_person\')">🤝 سُلّم يداً بيد</button>'
     +'<button type="button" class="ldx-btn" onclick="sqRender()">إلغاء</button></div></div>';
 }
@@ -13534,30 +13539,288 @@ async function sqFillOrder(q){
       +'<div style="font-weight:600;margin-top:4px">الأجهزة والأسعار من العرض المعتمد. تعديل الأسعار هنا لا يغيّر العرض.</div>';}
 }
 
-/* ── printable quotation ── */
-function sqPrint(){
-  var q=_sqCur;if(!q)return;var l=q.lead||{},t=q.totals||{};
-  var acRows=(q.items||[]).filter(function(i){return i.kind==='ac';}),svc=(q.items||[]).filter(function(i){return i.kind!=='ac';});
-  var esc=plEsc,n=0;
-  var tr=function(i,cells){return '<tr style="'+(q.status==='partial'&&i.approved===false?'opacity:.4;text-decoration:line-through':'')+'"><td style="text-align:center">'+(++n)+'</td>'+cells+'<td style="text-align:center">'+Number(i.qty)+'</td><td style="text-align:center">'+Math.round(i.unit_price||0).toLocaleString()+'</td><td style="text-align:center;font-weight:700">'+Math.round(i.line_total||0).toLocaleString()+'</td></tr>';};
-  var h='<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>عرض سعر '+esc(q.quote_num)+'</title><style>@page{size:A4;margin:14mm 12mm}*{box-sizing:border-box;margin:0;padding:0}body{font-family:"Cairo",Tahoma,Arial,sans-serif;font-size:12px;color:#141414;direction:rtl}table{width:100%;border-collapse:collapse}.it th{background:#0f2347;color:#fff;padding:7px 6px;font-size:11px}.it td{border:1px solid #d8d8d0;padding:6px;font-size:11.5px}.it tr:nth-child(even) td{background:#faf9f6}.k{color:#555}</style></head><body>';
-  h+='<table style="margin-bottom:12px"><tr><td style="width:150px"><img src="'+BC_LOGO+'" style="width:120px"></td><td style="text-align:left"><div style="font-size:15px;font-weight:800;color:#0f2347">Brother Cond For Air Conditioning</div><div style="font-size:10px;line-height:1.8;color:#444" dir="ltr"><b>Showrooms:</b> Nasr City – Rehab – Madinaty – First Settlement<br><b>Tel:</b> 01006889931 – 01026586700</div></td></tr></table>';
-  h+='<div style="background:#0f2347;color:#fff;text-align:center;padding:7px;border-radius:6px;font-size:15px;font-weight:800;margin-bottom:12px">عرض سعر أجهزة تكييف — AC Price Quotation</div>';
-  h+='<table style="margin-bottom:12px;font-size:12px;line-height:1.9"><tr><td style="width:50%;vertical-align:top"><b>رقم العرض:</b> '+esc(q.quote_num)+(q.revision_no>1?' (مراجعة '+q.revision_no+')':'')+'<br><b>التاريخ:</b> '+new Date().toISOString().slice(0,10)+'<br><b>صالح حتى:</b> '+esc((q.validity_date||'').slice(0,10))+'<br><b>مسؤول المبيعات:</b> '+esc(q.salesperson_name||'')+'</td>'
-    +'<td style="vertical-align:top"><b>السادة:</b> '+esc(l.customer_name||l.contact_name||'')+(l.phone?'<br><b>الهاتف:</b> <span dir="ltr">'+esc(l.phone)+'</span>':'')+(l.contact_person_name?'<br><b>عناية:</b> '+esc(l.contact_person_name)+(l.contact_person_role?' — '+esc(l.contact_person_role):''):'')+'</td></tr></table>';
-  h+=(window.BC_OFFER_INTRO||'');
-  h+='<table class="it" style="margin-bottom:10px"><thead><tr><th style="width:30px">#</th><th>الماركة / الموديل</th><th style="width:60px">القدرة</th><th style="width:74px">النوع</th><th style="width:64px">التبريد</th><th style="width:44px">الكمية</th><th style="width:78px">سعر الوحدة</th><th style="width:86px">الإجمالي</th></tr></thead><tbody>'
-    +acRows.map(function(i){return tr(i,'<td><b>'+esc(i.brand)+'</b>'+(i.model?' '+esc(i.model):'')+'</td><td style="text-align:center">'+Number(i.capacity_hp)+' حصان</td><td style="text-align:center">'+ldTypeL(i.inverter)+'</td><td style="text-align:center">'+ldCoolL(i.cooling)+'</td>');}).join('')
-    +svc.map(function(i){return tr(i,'<td colspan="4">'+esc(i.name)+'</td>');}).join('')+'</tbody></table>';
-  var net=q.status==='partial'?t.approved_net:t.net,sub=q.status==='partial'?t.approved_subtotal:t.subtotal;
-  h+='<div style="display:flex;justify-content:flex-start"><div style="min-width:250px">'+(t.discount>0?'<div style="display:flex;justify-content:space-between;padding:3px 0"><span class="k">المجموع</span><span>'+Math.round(sub).toLocaleString()+' ج.م</span></div><div style="display:flex;justify-content:space-between;padding:3px 0;color:#c0392b"><span>الخصم</span><span>- '+Math.round(sub-net).toLocaleString()+' ج.م</span></div>':'')
-    +'<div style="display:flex;justify-content:space-between;padding:6px 0;font-size:15px;font-weight:800;border-top:2px solid #0f2347"><span>الإجمالي</span><span>'+Math.round(net).toLocaleString()+' ج.م</span></div><div style="font-size:10.5px;color:#666">'+(q.use_tax!==false?'الأسعار شاملة ضريبة القيمة المضافة 14٪':'الأسعار لا تشمل ضريبة القيمة المضافة')+'</div></div></div>';
-  var terms=[['الضمان',q.warranty],['شروط الدفع',q.payment_terms],['التسليم والتركيب',q.delivery_terms],['ملاحظات',q.customer_notes]].filter(function(x){return x[1];});
-  if(terms.length)h+='<div style="margin-top:12px;font-size:11.5px;line-height:1.9;padding:8px 10px;background:#f6f6f2;border-radius:6px">'+terms.map(function(x){return '<div><b>'+x[0]+':</b> '+esc(x[1])+'</div>';}).join('')+'</div>';
-  h+='<div style="margin-top:10px;font-size:10.5px;color:#777;line-height:1.8">الأسعار سارية حتى تاريخ انتهاء الصلاحية الموضّح وحسب توافر المخزون وقت التعاقد.</div>'+(window.BC_OFFER_CLOSING||'');
-  h+='<div style="margin-top:30px;display:flex;justify-content:space-between;font-size:11px"><div style="text-align:center;width:180px;border-top:1px solid #999;padding-top:4px;color:#666">توقيع العميل</div><div style="text-align:center;width:180px;border-top:1px solid #999;padding-top:4px;color:#666">ختم الشركة</div></div></body></html>';
+/* ── printable sales documents (v2026-12-29): quotation and sales contract, Arabic or English ── */
+/* ── BrotherCond sales documents (v2026-12-29): the sales QUOTATION and the confirmed SALES CONTRACT of a sales order ──
+   Same template: page 1 the offer / the agreement, last page the terms and conditions.
+   One language per document (ar | en). Prices, discount and totals come from the quotation exactly as sq_get returns them;
+   the VAT split follows the order screen (prices include 14 % VAT: before = total / 1.14, VAT = total − before). */
+// Official Latin names (see ENGLISH_NAMES_FOR_APPROVAL.md). Only status 'verified' prints; 'pending' names wait for the owner's
+// approval and are NOT used (Arabic documents keep the catalog Arabic text; English printing is refused for that item).
+// inverter: true/false limits a name to those catalog rows only. Inventory records are never renamed.
+var SQ_EN_BRAND={'كاريير':'Carrier','ترين':'Trane','شارب':'Sharp','فريش':'Fresh','ميديا':'Midea','هايير':'Haier'};
+var SQ_EN_MODELS=[
+  {brand:'ميديا',model:'ميشن برو',inverter:false,name:'Mission Pro',status:'verified'},      // midea.com/eg: "Mission Pro" = on/off (fixed speed) range
+  {brand:'ميديا',model:'ميشن برو',inverter:true,name:'Mission Inverter',status:'pending'},  // midea.com/eg names the inverter range "Mission Inverter"; catalog says ميشن برو
+  {brand:'كاريير',model:'اكس كوول',name:'XCOOL',status:'pending'},
+  {brand:'كاريير',model:'اوبتيماكس',name:'Optimax',status:'pending'},
+  {brand:'كاريير',model:'كلاسيكوول',name:'ClassiCool',status:'pending'},
+  {brand:'ميديا',model:'اكستريم برو',name:'Xtreme Pro',status:'pending'},
+  {brand:'ميديا',model:'ايكو ماستر',name:'Eco Master',status:'pending'}];
+var SQ_NAMES_PREVIEW=false;   // only for rendering review samples of pending names; never set by the app
+var SQ_DOC_TXT={
+  ar:{dir:'rtl',co:'براذر كوند للتكييف',title:'عرض سعر',sub:'أجهزة تكييف — توريد وتركيب',subS:'أجهزة تكييف — توريد',
+    qno:'رقم العرض',rev:'مراجعة',date:'تاريخ العرض',valid:'صالح حتى',seller:'مسؤول المبيعات',to:'السادة',phone:'الهاتف',attn:'عناية',
+    th:['#','الوصف','الكمية','سعر الوحدة','الإجمالي'],priceNote:'الأسعار بالجنيه المصري، وأسعار الوحدات شاملة ضريبة القيمة المضافة 14٪.',priceNoteNoVat:'الأسعار بالجنيه المصري.',
+    free:'مجاناً',notIncl:'غير مشمول',items:'إجمالي البنود',disc:'الخصم',before:'الإجمالي قبل الضريبة',vat:'ضريبة القيمة المضافة (14٪)',total:'الإجمالي شامل الضريبة',
+    noVat:'ضريبة القيمة المضافة',noVatV:'غير مطبقة على هذا العرض',noVatTotal:'الإجمالي',approvedOnly:'الإجمالي محسوب على البنود التي وافق عليها العميل فقط.',
+    hp:'حصان',inv:'إنفرتر',fixed:'ثابت السرعة',cold:'بارد فقط',hot:'بارد ساخن',svc:{installation:'تركيب',delivery:'توصيل'},
+    tcH:'الشروط والأحكام',tcSub:'جزء لا يتجزأ من عرض السعر',
+    pipeH:'سعر أطوال المواسير الإضافي',pipeCols:['الوحدة','السعر لكل متر'],pipe:[['للوحدات 1.5 و2.25 حصان','1,150'],['للوحدة 3 حصان','1,250'],['للوحدات 4 و5 حصان','1,450']],pipeNote:'الأسعار شاملة الكابلات الكهربائية والعزل.',egpM:'ج.م',
+    respH:'الشركة غير مسؤولة عن',resp:['أعمال التكسير أو فتحات الخرسانة أو إنشاء نقاط صرف مياه جديدة.','يتم تنفيذ الصيانة فقط في حال توفر وصول آمن وواضح للوحدات.','أي أعمال إضافية غير مذكورة يتم تسعيرها بشكل منفصل بعد المعاينة.'],
+    exH:'الاستثناءات من العرض',exSub:'لا يشمل هذا العرض:',ex:['تركيب نقطة صرف المياه بجوار الوحدة الداخلية.','توصيل مصدر الكهرباء للوحدة الخارجية، بما في ذلك القاطع الكهربائي (Cut-Off / Circuit Breaker).'],
+    termsH:'الشروط العامة',notesH:'ملاحظات',
+    tValid:function(n){return 'الأسعار سارية لمدة '+(n===1?'يوم واحد':n===2?'يومين':n<=10?n+' أيام':n+' يومًا')+' من تاريخ عرض السعر.';},
+    tInst:'الأسعار تشمل التوريد والتركيب.',tNoInst:'الأسعار تشمل التوريد فقط، ولا يشمل هذا العرض التركيب.',
+    tDelFree:'توصيل مجاني داخل جميع مناطق القاهرة.',tDelPaid:'التوصيل بالقيمة الموضحة في بنود العرض.',
+    tPay:'يتم سداد 100٪ من قيمة الاتفاق عند الموافقة على العرض.',payX:'شروط الدفع',delX:'التسليم والتركيب',
+    cTitle:'عقد بيع',cNo:'رقم العقد',cDate:'تاريخ العقد',cInst:'موعد التركيب',cAddr:'العنوان',cTotal:'المبلغ المتفق عليه شامل الضريبة',cTotalNoVat:'المبلغ المتفق عليه',
+    cSub:'جزء لا يتجزأ من عقد البيع',
+    sigCu:'توقيع العميل',cExH:'الاستثناءات من العقد',cExSub:'لا يشمل هذا العقد:',cNoInst:'الأسعار تشمل التوريد فقط، ولا يشمل هذا العقد التركيب.',cDelPaid:'التوصيل بالقيمة الموضحة في بنود العقد.',
+    close:['نأمل أن يحظى عرضنا بقبولكم ونتشرف بخدمتكم دائمًا.','براذر كوند للتكييف','حيث تلتقي الجودة مع راحتك','وتفضلوا بقبول فائق الاحترام.'],
+    sigRep:'مدير المبيعات',stamp:'ختم الشركة',sigSign:'التوقيع',sigName:'الاسم',sigDate:'التاريخ',egp:'ج.م'},
+  en:{dir:'ltr',co:'BrotherCond for Air Conditioning',title:'Price Quotation',sub:'Air Conditioners — Supply & Installation',subS:'Air Conditioners — Supply',
+    qno:'Quotation No.',rev:'Revision',date:'Date',valid:'Valid until',seller:'Sales representative',to:'Customer',phone:'Phone',attn:'Attn.',
+    th:['#','Description','Qty','Unit price','Total'],priceNote:'Prices in Egyptian pounds (EGP). Unit prices include 14% VAT.',priceNoteNoVat:'Prices in Egyptian pounds (EGP).',
+    free:'Free',notIncl:'not included',items:'Items total',disc:'Discount',before:'Subtotal before VAT',vat:'VAT (14%)',total:'Total including VAT',
+    noVat:'VAT',noVatV:'Not applied to this quotation',noVatTotal:'Total',approvedOnly:'Totals cover only the items approved by the customer.',
+    hp:'HP',inv:'Inverter',fixed:'Fixed Speed',cold:'Cooling Only',hot:'Cooling & Heating',svc:{installation:'Installation',delivery:'Delivery'},
+    tcH:'Terms and Conditions',tcSub:'An integral part of this quotation',
+    pipeH:'Additional pipe length',pipeCols:['Unit','Price per metre'],pipe:[['1.5 and 2.25 HP units','1,150'],['3 HP units','1,250'],['4 and 5 HP units','1,450']],pipeNote:'Prices include electrical cables and insulation.',egpM:'EGP',
+    respH:'The company is not responsible for',resp:['Breaking works, concrete openings or creating new water drainage points.','Maintenance is carried out only where safe and clear access to the units is available.','Any additional work not stated here is priced separately after site inspection.'],
+    exH:'Exclusions',exSub:'This quotation does not include:',ex:['Installing a water drainage point next to the indoor unit.','Connecting the power supply to the outdoor unit, including the circuit breaker (Cut-Off / Circuit Breaker).'],
+    termsH:'General terms',notesH:'Notes',
+    tValid:function(n){return 'This quotation is valid for '+(n===1?'one day':n===2?'two days':n+' days')+' from its issue date.';},
+    tInst:'Prices include supply and installation.',tNoInst:'Prices include supply only; installation is not included in this quotation.',
+    tDelFree:'Free delivery to all areas of Cairo.',tDelPaid:'Delivery is charged as shown in the quotation items.',
+    tPay:'100% of the agreed amount is payable upon approval of the quotation.',payX:'Payment terms',delX:'Delivery and installation',
+    cTitle:'Sales Contract',cNo:'Contract No.',cDate:'Contract date',cInst:'Installation date',cAddr:'Address',cTotal:'Agreed amount including VAT',cTotalNoVat:'Agreed amount',
+    cSub:'An integral part of this sales contract',
+    sigCu:'Customer signature',cExH:'Exclusions',cExSub:'This contract does not include:',cNoInst:'Prices include supply only; installation is not included in this contract.',cDelPaid:'Delivery is charged as shown in the contract items.',
+    close:['We hope our offer meets your approval, and we look forward to serving you.','BrotherCond for Air Conditioning','Where quality meets your comfort','Yours faithfully,'],
+    sigRep:'Sales Manager',stamp:'Company stamp',sigSign:'Signature',sigName:'Name',sigDate:'Date',egp:'EGP',
+    intro:['Dear Valued Customer,','BrotherCond for Air Conditioning has been a trusted name in the air conditioning industry since 1990. As an authorized distributor of leading air conditioning brands, we are committed to providing high-quality cooling solutions tailored to your needs.','We are pleased to present this quotation, carefully prepared to offer you the best value, reliable products, and professional service. We look forward to serving you.']}
+};
+function sqDocArabic(s){return /[؀-ۿ]/.test(s||'');}
+function sqDocCairoDate(ts){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ts));}catch(e){return (ts||'').slice(0,10);}}
+// the catalog model text without a repeated brand word
+function sqDocModel(i){var m=(i.model||'').trim();if(i.brand&&m.indexOf(i.brand+' ')===0)m=m.slice(i.brand.length+1).trim();return m;}
+// official Latin "Brand Model" when BOTH are on the approved list (or there is no model), else null — never guessed
+function sqDocModelName(brand,model,inverter){
+  var inv=inverter===true||inverter==='true'?true:(inverter===false||inverter==='false'?false:null);
+  var e=SQ_EN_MODELS.filter(function(x){return x.brand===brand&&x.model===model&&(x.inverter===undefined||x.inverter===inv);})[0];
+  return e&&(e.status==='verified'||(SQ_NAMES_PREVIEW&&e.status==='pending'))?e.name:null;
+}
+function sqDocLatin(i){
+  var br=(i.brand||'').trim(),b=SQ_EN_BRAND[br],m=sqDocModel(i);
+  if(!b)return sqDocArabic(br)||!br?null:(m&&sqDocArabic(m)?null:[br,m].filter(Boolean).join(' '));
+  if(!m)return b;
+  var lm=sqDocModelName(br,m,i.inverter)||(sqDocArabic(m)?null:m);
+  return lm?b+' '+lm:null;
+}
+// one description line: Brand · horsepower · Model · Inverter/Fixed – cooling   (English: "Carrier 1.5 HP XCOOL Inverter – Cooling & Heating")
+// Arabic: approved Latin names are kept as they are ("Carrier XCOOL 1.5 حصان إنفرتر – بارد ساخن"); without approved names, the catalog Arabic text.
+function sqDocDesc(i,lang){
+  var T=SQ_DOC_TXT[lang],hp=Number(i.capacity_hp);
+  if(i.kind!=='ac'){
+    if(i.kind==='installation'||i.kind==='delivery'){var nm0=(i.name||'').trim();if(!nm0||nm0===SQ_DOC_TXT.ar.svc[i.kind]||/^(تركيب|توصيل)$/.test(nm0))return T.svc[i.kind];}
+    var nm=(i.name||'').trim();
+    if(lang==='ar')return nm;
+    return sqDocArabic(nm)?null:nm;
+  }
+  var typ=i.inverter===true||i.inverter==='true'?T.inv:(i.inverter===false||i.inverter==='false'?T.fixed:'');
+  var cool=i.cooling==='hot_cold'?T.hot:(i.cooling==='cold'?T.cold:'');
+  var lat=sqDocLatin(i),hpT=hp?hp+' '+T.hp:'';
+  var tail=function(a){return a.filter(Boolean).join(' ')+(cool?' – '+cool:'');};
+  if(lang==='en'){
+    if(!lat)return null;
+    var bb=lat.split(' ')[0],mm=lat.slice(bb.length+1);
+    return tail([bb,hpT,mm,typ]);
+  }
+  if(lat)return '⁨'+lat+'⁩ '+tail([hpT,typ]);
+  return tail([i.brand,hpT,sqDocModel(i),typ]);
+}
+function sqDocEnMissing(q){
+  var m=(q.items||[]).filter(function(i){return sqDocDesc(i,'en')===null;}).map(function(i){return i.kind==='ac'?[i.brand,i.model].filter(Boolean).join(' '):(i.name||'');});
+  // seller-typed texts that print on the document must also be in English for an English document
+  [['payment_terms','شروط الدفع'],['delivery_terms','التسليم والتركيب'],['customer_notes','ملاحظات للعميل']].forEach(function(f){if(sqDocArabic(q[f[0]]))m.push('«'+f[1]+'» مكتوبة بالعربية');});
+  return m;}
+function sqDocFmtDate(s){s=(s||'').slice(0,10);var p=s.split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:s;}
+function sqDocDays(createdTs,validDate){var a=sqDocCairoDate(createdTs),x=Date.parse(a+'T00:00:00Z'),y=Date.parse((validDate||'').slice(0,10)+'T00:00:00Z');return isNaN(x)||isNaN(y)?null:Math.round((y-x)/864e5);}
+// a confirmed sales order (task + its saved lines + inventory) in the document's shape; totals exactly as the order computes them (calcDiscount)
+// A confirmed sales order (task + its saved lines + inventory) in the document's shape. totals exactly as the order computes them.
+// terms = sq_order_terms(task): the payment terms (and installation / delivery lines) of the approved quotation the order was
+// converted from; null terms → the standard payment line. Installation / delivery are recognised only when ALL hold:
+//   (1) the line is not a stock item and not a bundle (no inventory_id, no bundle_id): products always carry their stock link;
+//   (2) its name is exactly the service row the app itself creates («تركيب» / «توصيل», read-only in the order screen);
+//   (3) for an order converted from a quotation, that quotation had a line of that kind (structured data from the database).
+// Anything else — «تركيب حامل», «توصيل كهرباء», a bundle — is printed as an ordinary line and never changes the terms.
+function sqContractData(task,inv,cust,terms){
+  inv=inv||[];cust=cust||{};terms=terms||{};
+  var qKinds=(terms.services||[]).map(function(x){return x.kind;});
+  var hpOf=function(s){var m=((s||'')+'').replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d);}).replace('،','.').match(/[0-9]+(\.[0-9]+)?/);return m?Number(m[0]):null;};
+  var items=(task.prods||[]).map(function(p){
+    var v=p.inventory_id?inv.find(function(x){return x.id===p.inventory_id;}):null,qty=Number(p.qty)||0,price=Number(p.price)||0;
+    if(v&&(v.brand||v.hp)){
+      var at=(v.ac_type||'')+'',co=(v.cooling||'')+'';
+      return {kind:'ac',brand:(v.brand||'').trim(),model:(v.model||'').trim(),capacity_hp:hpOf(v.hp),
+        inverter:/انفرتر|انفيرتر|إنفرتر|inverter/i.test(at)?true:(/عادي|ثابت|fixed/i.test(at)?false:null),   // other catalog wording: type not printed (not guessed)
+        cooling:/ساخن|hot/i.test(co)?'hot_cold':(/بارد|cold/i.test(co)?'cold':null),qty:qty,unit_price:price,line_total:qty*price};
+    }
+    var nm=(p.name||'').trim(),k='charge';
+    if(!p.inventory_id&&!p.bundle_id){
+      var sk=nm==='تركيب'?'installation':(nm==='توصيل'?'delivery':null);
+      if(sk&&(!terms.from_quotation||qKinds.indexOf(sk)>=0))k=sk;
+    }
+    return {kind:k,name:nm,qty:qty,unit_price:price,line_total:qty*price};
+  });
+  var gross=items.reduce(function(a,i){return a+i.line_total;},0);
+  var amt=parseFloat(task.discount_amount)||0,pct=parseFloat(task.discount_percent)||0;
+  var disc=amt>0?amt:(pct>0?Math.round(gross*pct/100):0),net=Math.max(0,gross-disc);
+  return {contract:true,quote_num:task.task_num,contract_date:task.date,installation_date:task.installation_date,salesperson_name:task.salesperson||'',
+    use_tax:task.use_tax!==false,items:items,totals:{subtotal:gross,net:net},payment_terms:terms.payment_terms||null,
+    lead:{customer_name:cust.full_name||task.customer_name||'',phone:cust.phone||'',address:task.address||cust.address||''}};
+}
+function sqDocHtml(q,lang,opt){
+  opt=opt||{};lang=lang==='en'?'en':'ar';var C=!!q.contract;
+  var T=SQ_DOC_TXT[lang],esc=function(s){return (''+(s==null?'':s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');};
+  var l=q.lead||{},t=q.totals||{},part=q.status==='partial'||(q.status==='ordered'&&(q.items||[]).some(function(i){return i.approved===false;}));
+  var money=function(n){return Math.round(Number(n)||0).toLocaleString('en');};
+  var items=q.items||[],ac=items.filter(function(i){return i.kind==='ac';}),svc=items.filter(function(i){return i.kind!=='ac';});
+  var inUse=function(i){return !(part&&i.approved===false);};
+  var n=0;
+  var row=function(i){
+    var off=!inUse(i),free=!(Number(i.unit_price)>0);
+    return '<tr class="'+(i.kind==='ac'?'':'svc')+(off?' off':'')+'"><td class="c">'+(++n)+'</td><td class="d">'+esc(sqDocDesc(i,lang))+(off?' <span class="ni">('+T.notIncl+')</span>':'')+'</td>'
+      +'<td class="c">'+Number(i.qty)+'</td><td class="m">'+(free?T.free:money(i.unit_price))+'</td><td class="m b">'+(free?T.free:money(i.line_total))+'</td></tr>';};
+  var gross=part?t.approved_subtotal:t.subtotal,net=part?t.approved_net:t.net,disc=(Number(gross)||0)-(Number(net)||0);
+  var tax=q.use_tax!==false,before=tax?Math.round(net/1.14):Math.round(net),vat=tax?Math.round(net)-before:0;
+  var hasInst=svc.some(function(i){return i.kind==='installation'&&inUse(i);});
+  var del=svc.filter(function(i){return i.kind==='delivery'&&inUse(i);});
+  var days=C?null:sqDocDays(q.created_at,q.validity_date);
+  // installation / delivery wording follows the lines actually in the document; a seller's payment terms REPLACE the standard payment line;
+  // a contract never shows a validity line
+  var terms=[days!=null&&days>=0?T.tValid(Math.max(days,1)):null,hasInst?T.tInst:(C?T.cNoInst:T.tNoInst),
+    del.length?(del.every(function(i){return !(Number(i.unit_price)>0);})?T.tDelFree:(C?T.cDelPaid:T.tDelPaid)):null,
+    q.payment_terms?'<b>'+T.payX+':</b> '+esc(q.payment_terms):T.tPay,q.delivery_terms?'<b>'+T.delX+':</b> '+esc(q.delivery_terms):null].filter(Boolean);
+  var li=function(a){return '<ul>'+a.map(function(x){return '<li>'+x+'</li>';}).join('')+'</ul>';};
+  var font=opt.fontCss!=null?opt.fontCss:'<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap">';
+  var N='#0f2347',R='#d22b2b';
+  var css='@page{size:A4;margin:12mm 13mm 15mm;@bottom-center{direction:ltr;unicode-bidi:isolate;content:counter(page) " / " counter(pages);font:600 8.5pt "Cairo",Arial,sans-serif;color:#7a8494}}'
+    +'*{box-sizing:border-box;margin:0;padding:0}'
+    +'body{font-family:"Cairo",Tahoma,Arial,sans-serif;color:#1a2230;font-size:10.5pt;line-height:1.6;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+    +'.hd{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-bottom:10px;border-bottom:2px solid '+N+';position:relative}'
+    +'.hd:after,.tch:after{content:"";position:absolute;bottom:-2px;inset-inline-end:0;width:84px;height:2px;background:'+R+'}'
+    +'.hd img{width:82px;height:82px;object-fit:contain}.co{display:flex;align-items:center;gap:12px}.co b{display:block;font-size:15.5pt;color:'+N+';font-weight:800;line-height:1.25}'
+    +'.co span{display:block;font-size:8.8pt;color:#5d6778;line-height:1.55}.ttl{text-align:end}.ttl h1{font-size:22pt;font-weight:800;color:'+N+';line-height:1.1}.ttl div{font-size:9pt;color:#5d6778;margin-top:2px}'
+    +'.info{display:grid;grid-template-columns:1fr 1fr;margin:14px 0 12px;border-top:1px solid #dfe3ea;border-bottom:1px solid #dfe3ea}'
+    +'.info>div{padding:9px 2px 10px}.info>div+div{border-inline-start:1px solid #dfe3ea;padding-inline-start:16px}'
+    +'.lb{font-size:8.3pt;color:#7a8494;font-weight:700;letter-spacing:.3px}.cust b{display:block;font-size:13pt;font-weight:800;color:'+N+';line-height:1.4}.cust div{font-size:9.8pt;color:#3c4554}'
+    +'.qi{display:grid;grid-template-columns:auto 1fr;gap:1px 12px;font-size:9.8pt;align-content:center}.qi span{color:#6b7482}.qi b{font-weight:700;color:#1a2230}.qi .qn{font-size:12.5pt;color:'+N+';font-weight:800}'
+    +'.intro{font-size:9.9pt;color:#2f3846;line-height:1.85;margin-bottom:14px}.intro p+p{margin-top:5px}.intro .dear{font-weight:800;color:'+N+';margin-bottom:2px}'
+    +'table.it{width:100%;border-collapse:collapse;font-size:10.3pt}.it thead{display:table-header-group}.it tr{break-inside:avoid}'
+    +'.it th{background:'+N+';color:#fff;font-weight:700;font-size:9.3pt;padding:8px 9px;text-align:start}.it td{padding:9px 9px;border-bottom:1px solid #e3e7ee;vertical-align:top}'
+    +'.it .c{text-align:center;width:52px}.it td.c:first-child,.it th.c:first-child{width:34px}.it th.c{text-align:center}.it .m{text-align:end;white-space:nowrap;width:96px;font-variant-numeric:tabular-nums}.it th.m{text-align:end}'
+    +'.it .d{font-weight:700;color:#1a2230}.it .b{font-weight:800}.it tr.svc td{background:#f7f8fb}.it tr.svc .d{font-weight:600;color:#2f3846}'
+    +'.it tr.off td{color:#9aa1ab;text-decoration:line-through}.it .ni{text-decoration:none;font-weight:400;font-size:8.6pt}'
+    +'.pn{font-size:8.5pt;color:#6b7482;margin-top:5px}'
+    +'.sum{display:flex;justify-content:flex-end;margin-top:14px;break-inside:avoid}.sum table{width:360px;border-collapse:collapse;font-size:10.5pt}'
+    +'.sum td{padding:5px 2px}.sum td:last-child{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:700}.sum .dc td{color:#b42318}.sum .sp td{border-top:1px solid #dfe3ea}'
+    +'.sum .gt td{white-space:nowrap;background:'+N+';color:#fff;font-weight:800;font-size:13.5pt;padding:10px 14px}.sum .gt td:first-child{border-start-start-radius:8px;border-end-start-radius:8px}.sum .gt td:last-child{border-start-end-radius:8px;border-end-end-radius:8px}'
+    +'.ao{font-size:8.6pt;color:#1f7a4d;margin-top:4px;text-align:end}.notes{margin-top:14px;font-size:9.6pt;color:#2f3846;break-inside:avoid}.notes b{color:'+N+'}'
+    +'.tc{break-before:page}.tch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:9px;border-bottom:2px solid '+N+';position:relative}'
+    +'.tch img{width:52px;height:52px;object-fit:contain}.tch .co b{font-size:12pt}.tch .ref{text-align:end;font-size:9pt;color:#5d6778}.tch .ref b{color:'+N+'}'
+    +'.tct{text-align:center;margin:18px 0 4px}.tct h2{font-size:17pt;font-weight:800;color:'+N+';line-height:1.3}.tct div{font-size:9pt;color:#7a8494}'
+    +'.sec{margin-top:17px;break-inside:avoid}.sec h3{font-size:11.5pt;font-weight:800;color:'+N+';display:flex;align-items:center;gap:8px;margin-bottom:6px;break-after:avoid}'
+    +'.sec h3 i{font-style:normal;flex:none;width:22px;height:22px;border-radius:50%;background:'+N+';color:#fff;font-size:9pt;display:flex;align-items:center;justify-content:center}'
+    +'.sec p{font-size:10pt;font-weight:700;color:#2f3846;margin-bottom:2px}.sec ul{list-style:none}'
+    +'.sec li{font-size:10pt;color:#2a3442;line-height:1.75;padding-inline-start:16px;position:relative}.sec li:before{content:"";position:absolute;inset-inline-start:3px;top:.75em;width:5px;height:5px;border-radius:50%;background:'+R+'}'
+    +'.two{display:grid;grid-template-columns:1fr 1fr;gap:0 26px}'
+    +'table.pp{border-collapse:collapse;width:100%;max-width:440px;font-size:10pt}.pp th{font-size:8.8pt;color:#6b7482;font-weight:700;text-align:start;padding:3px 8px;border-bottom:1px solid #dfe3ea}'
+    +'.pp td{padding:5px 8px;border-bottom:1px solid #eef0f4}.pp td:last-child,.pp th:last-child{text-align:end;white-space:nowrap}.pp td:last-child{font-weight:800;color:'+N+'}.ppn{font-size:9pt;color:#6b7482;margin-top:4px}'
+    +'.close{text-align:center;margin-top:26px;color:'+N+';font-size:10.5pt;line-height:1.8;break-inside:avoid}.close .br{font-weight:800;font-size:12.5pt}.close .tg{color:'+R+';font-weight:700;font-size:9.8pt}'
+    +'.sig{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:26px;break-inside:avoid;max-width:560px;margin-inline:auto}'
+    +'.sig.s3{grid-template-columns:1fr 1fr 1fr;max-width:none}.sig>div{border:1px solid #cfd5df;border-radius:8px;padding:10px 14px;min-height:150px;display:flex;flex-direction:column}.sig .lb{font-size:9.3pt;color:'+N+';font-weight:800}'
+    +'.sig .rw{display:flex;gap:6px;font-size:8.8pt;color:#6b7482;padding-top:14px}.sig .rw:first-of-type{margin-top:auto}.sig .rw i{flex:1;border-bottom:1px dotted #9aa3b0;font-style:normal;color:#1a2230;font-weight:700}'
+    +'@media screen{body{max-width:210mm;margin:0 auto;padding:12mm 13mm;background:#fff}.tc{margin-top:40px;padding-top:30px;border-top:1px dashed #ccd}}';
+  var h='<!DOCTYPE html><html dir="'+T.dir+'" lang="'+lang+'"><head><meta charset="utf-8"><title>'+esc((C?T.cTitle:T.title)+' '+q.quote_num)+'</title>'+font+'<style>'+css+'</style></head><body>';
+  var co='<div class="co">'+(opt.logo?'<img src="'+opt.logo+'" alt="">':'')+'<div><b>'+T.co+'</b><span dir="ltr">Showrooms: Nasr City · Rehab · Madinaty · First Settlement</span><span dir="ltr">Tel: 01006889931 · 01026586700</span></div></div>';
+  // ── page 1: the offer
+  h+='<div class="hd">'+co+'<div class="ttl"><h1>'+(C?T.cTitle:T.title)+'</h1><div>'+(hasInst?T.sub:T.subS)+'</div></div></div>';
+  h+='<div class="info"><div class="cust"><div class="lb">'+T.to+'</div><b><bdi>'+esc(l.customer_name||l.contact_name||'')+'</bdi></b>'
+    +(l.phone?'<div>'+T.phone+': <span dir="ltr">'+esc(l.phone)+'</span></div>':'')
+    +(l.address?'<div>'+T.cAddr+': <bdi>'+esc(l.address)+'</bdi></div>':'')
+    +(l.contact_person_name?'<div>'+T.attn+': '+esc(l.contact_person_name)+(l.contact_person_role?' — '+esc(l.contact_person_role):'')+'</div>':'')+'</div>'
+    +(C?'<div class="qi"><span>'+T.cNo+'</span><b class="qn"><bdi>'+esc(q.quote_num)+'</bdi></b><span>'+T.cDate+'</span><b>'+sqDocFmtDate(q.contract_date)+'</b>'
+         +(q.installation_date?'<span>'+T.cInst+'</span><b>'+sqDocFmtDate(q.installation_date)+'</b>':'')
+       :'<div class="qi"><span>'+T.qno+'</span><b class="qn">'+esc(q.quote_num)+(q.revision_no>1?' · '+T.rev+' '+q.revision_no:'')+'</b>'
+         +'<span>'+T.date+'</span><b>'+sqDocFmtDate(sqDocCairoDate(q.created_at))+'</b><span>'+T.valid+'</span><b>'+sqDocFmtDate(q.validity_date)+'</b>')
+    +'<span>'+T.seller+'</span><b>'+esc(q.salesperson_name||'')+'</b></div></div>';
+  var intro=lang==='en'?T.intro:(opt.intro||[]);
+  if(intro.length)h+='<div class="intro"><p class="dear">'+esc(intro[0])+'</p>'+intro.slice(1).map(function(p){return '<p>'+esc(p)+'</p>';}).join('')+'</div>';
+  h+='<table class="it"><thead><tr><th class="c">'+T.th[0]+'</th><th>'+T.th[1]+'</th><th class="c">'+T.th[2]+'</th><th class="m">'+T.th[3]+'</th><th class="m">'+T.th[4]+'</th></tr></thead><tbody>'
+    +ac.map(row).join('')+svc.map(row).join('')+'</tbody></table>';
+  h+='<div class="pn">'+(tax?T.priceNote:T.priceNoteNoVat)+'</div>';
+  h+='<div class="sum"><table>'
+    +(disc>0?'<tr><td>'+T.items+'</td><td>'+money(gross)+' '+T.egp+'</td></tr><tr class="dc"><td>'+T.disc+'</td><td><bdi dir="ltr">−'+money(disc)+'</bdi> '+T.egp+'</td></tr>':'')
+    +(tax?'<tr class="'+(disc>0?'sp':'')+'"><td>'+T.before+'</td><td>'+money(before)+' '+T.egp+'</td></tr><tr><td>'+T.vat+'</td><td>'+money(vat)+' '+T.egp+'</td></tr>'
+        :'<tr class="'+(disc>0?'sp':'')+'"><td>'+T.noVat+'</td><td>'+T.noVatV+'</td></tr>')
+    +'<tr><td colspan="2" style="height:6px;padding:0"></td></tr><tr class="gt"><td>'+(C?(tax?T.cTotal:T.cTotalNoVat):(tax?T.total:T.noVatTotal))+'</td><td>'+money(net)+' '+T.egp+'</td></tr></table></div>'
+    +(part?'<div class="ao">'+T.approvedOnly+'</div>':'');
+  if(q.customer_notes)h+='<div class="notes"><b>'+T.notesH+':</b> <span style="white-space:pre-wrap">'+esc(q.customer_notes)+'</span></div>';
+  // ── last page: terms and conditions (always starts on a new page)
+  var k=0,sec=function(title,body){return '<div class="sec"><h3><i>'+(++k)+'</i>'+title+'</h3>'+body+'</div>';};
+  h+='<div class="tc"><div class="tch">'+co+'<div class="ref"><b>'+(C?T.cNo:T.qno)+' <bdi>'+esc(q.quote_num)+'</bdi>'+(q.revision_no>1?' · '+T.rev+' '+q.revision_no:'')+'</b><br>'+(C?T.cDate+' '+sqDocFmtDate(q.contract_date):T.date+' '+sqDocFmtDate(sqDocCairoDate(q.created_at)))+'</div></div>'
+    +'<div class="tct"><h2>'+T.tcH+'</h2><div>'+(C?T.cSub:T.tcSub)+'</div></div>'
+    +sec(T.pipeH,'<table class="pp"><thead><tr><th>'+T.pipeCols[0]+'</th><th>'+T.pipeCols[1]+'</th></tr></thead><tbody>'+T.pipe.map(function(p){return '<tr><td>'+p[0]+'</td><td>'+p[1]+' '+T.egpM+'</td></tr>';}).join('')+'</tbody></table><div class="ppn">'+T.pipeNote+'</div>')
+    +'<div class="two">'+sec(T.respH,li(T.resp))+sec(C?T.cExH:T.exH,'<p>'+(C?T.cExSub:T.exSub)+'</p>'+li(T.ex))+'</div>'
+    +sec(T.termsH,li(terms))
+    +'<div class="close"><div>'+T.close[0]+'</div><div class="br">'+T.close[1]+'</div><div class="tg">'+T.close[2]+'</div><div>'+T.close[3]+'</div></div>'
+    +'<div class="sig'+(C?' s3':'')+'">'+(C?'<div><div class="lb">'+T.sigCu+'</div><div class="rw">'+T.sigName+'<i></i></div><div class="rw">'+T.sigSign+'<i></i></div><div class="rw">'+T.sigDate+'<i></i></div></div>':'')+'<div><div class="lb">'+T.sigRep+'</div><div class="rw">'+T.sigName+'<i></i></div><div class="rw">'+T.sigSign+'<i></i></div><div class="rw">'+T.sigDate+'<i></i></div></div>'
+    +'<div><div class="lb">'+T.stamp+'</div></div></div></div>';
+  if(opt.autoPrint)h+='<script>window.addEventListener("load",function(){(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(function(){setTimeout(function(){window.print();},250);});});<\/script>';
+  return h+'</body></html>';
+}
+// the existing Arabic company introduction (BC_OFFER_INTRO), as plain paragraphs: greeting, then the text
+function sqDocIntro(){var h=window.BC_OFFER_INTRO||'',out=[],re=/<div[^>]*>([^<]*)<\/div>/g,m;while((m=re.exec(h)))if(m[1].trim())out.push(m[1].trim());return out;}
+// language choice (one language for the whole document); the chosen action opens the print window inside the click
+function sqLangSheet(title,miss,cb){
+  var old=document.getElementById('sq-lang');if(old)old.remove();window._sqLangCb=cb;
+  var d=document.createElement('div');d.id='sq-lang';d.setAttribute('dir','rtl');
+  d.style.cssText='position:fixed;inset:0;z-index:10050;background:rgba(15,35,71,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+  d.innerHTML='<div style="background:#fff;border-radius:14px;padding:18px;width:min(380px,100%);box-shadow:0 12px 40px rgba(0,0,0,.25)"><div style="font-weight:800;font-size:15px;margin-bottom:4px">'+title+'</div>'
+    +'<div class="ldx-mut" style="font-size:12px;margin-bottom:12px;color:#777">المستند كله يُطبع بلغة واحدة.</div><div style="display:flex;gap:8px;flex-wrap:wrap">'
+    +'<button type="button" class="ldx-btn" style="flex:1" onclick="sqLangGo(\'ar\')">عربي</button>'
+    +'<button type="button" class="ldx-btn" style="flex:1" '+(miss.length?'disabled':'')+' onclick="sqLangGo(\'en\')">English</button></div>'
+    +(miss.length?'<div style="font-size:11.5px;color:#8a5a00;margin-top:10px;line-height:1.7">لا يمكن الطباعة بالإنجليزية: لا يوجد اسم إنجليزي معتمد لـ: '+miss.map(ldE).join('، ')+'</div>':'')
+    +'<button type="button" class="ldx-btn sm" style="margin-top:12px;background:#fff;color:#1d2521" onclick="document.getElementById(\'sq-lang\').remove()">إلغاء</button></div>';
+  d.addEventListener('click',function(e){if(e.target===d)d.remove();});
+  document.body.appendChild(d);
+}
+function sqLangGo(lang){var cb=window._sqLangCb;var d=document.getElementById('sq-lang');if(d)d.remove();if(cb)cb(lang);}
+function sqOpenDoc(html){
   var w=window.open('','_blank','width=900,height=1200');
-  if(w){w.document.write(h);w.document.close();setTimeout(function(){w.print();},700);}else toast('اسمح بالنوافذ المنبثقة للطباعة',true);
+  if(!w){toast('اسمح بالنوافذ المنبثقة للطباعة',true);return false;}
+  w.document.write(html);w.document.close();return true;
+}
+// sales quotation
+function sqPrint(andSend){
+  var q=_sqCur;if(!q)return;
+  sqLangSheet('لغة عرض السعر',sqDocEnMissing(q),function(lang){
+    if(lang==='en'&&sqDocEnMissing(q).length)return;
+    if(sqOpenDoc(sqDocHtml(q,lang,{logo:BC_LOGO,intro:sqDocIntro(),autoPrint:true}))&&andSend)sqSendGo('print');
+  });
+}
+// confirmed SALES CONTRACT of a sales order (task details → Print): the saved order lines, prices, discount and VAT
+async function sqTaskPrint(){
+  if(!CT)return;
+  await sqEnsureInv();
+  // the order's approved payment terms and service lines, from the quotation it was converted from (never guessed)
+  var terms;try{terms=await ldRpc('sq_order_terms',{p_task:CT.id});}catch(e){toast('تعذر تحميل شروط الأمر — لم تتم الطباعة: '+e.message,true);return;}
+  var d=sqContractData(CT,INV,CT.cust||{},terms);
+  sqLangSheet('لغة عقد البيع',sqDocEnMissing(d),function(lang){
+    if(lang==='en'&&sqDocEnMissing(d).length)return;
+    sqOpenDoc(sqDocHtml(d,lang,{logo:BC_LOGO,intro:sqDocIntro(),autoPrint:true}));
+  });
 }
 
 /* ── Leads screen tab: all quotations + conversion figures ── */
